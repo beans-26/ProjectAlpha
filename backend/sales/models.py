@@ -1,0 +1,94 @@
+"""Models for POS products, transactions, and line items."""
+
+from django.conf import settings
+from django.db import models
+from django.utils import timezone
+
+
+class Product(models.Model):
+    """Sellable catalog item tracked in POS transactions."""
+
+    name = models.CharField(max_length=120)
+    sku = models.CharField(max_length=40, unique=True)
+    category = models.CharField(max_length=60, default="General")
+    description = models.TextField(blank=True, default="")
+    image = models.ImageField(upload_to="products/", blank=True, null=True)
+    price = models.DecimalField(max_digits=10, decimal_places=2)
+    stock = models.PositiveIntegerField(default=0)
+    is_available = models.BooleanField(default=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ("name",)
+
+    def __str__(self):
+        return f"{self.name} ({self.sku})"
+
+
+class Transaction(models.Model):
+    """Completed or refunded POS checkout transaction."""
+
+    PAYMENT_CASH = "cash"
+    PAYMENT_CARD = "card"
+    PAYMENT_EWALLET = "ewallet"
+    PAYMENT_CHOICES = (
+        (PAYMENT_CASH, "Cash"),
+        (PAYMENT_CARD, "Card"),
+        (PAYMENT_EWALLET, "E-Wallet"),
+    )
+
+    STATUS_COMPLETED = "completed"
+    STATUS_REFUNDED = "refunded"
+    STATUS_CHOICES = (
+        (STATUS_COMPLETED, "Completed"),
+        (STATUS_REFUNDED, "Refunded"),
+    )
+
+    reference = models.CharField(max_length=32, unique=True)
+    cashier = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="sales_transactions",
+    )
+    cashier_name = models.CharField(max_length=80, blank=True, default="")
+    payment_method = models.CharField(
+        max_length=20,
+        choices=PAYMENT_CHOICES,
+        default=PAYMENT_CASH,
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default=STATUS_COMPLETED,
+    )
+    total_amount = models.DecimalField(max_digits=12, decimal_places=2)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+
+    def __str__(self):
+        return f"{self.reference} (${self.total_amount})"
+
+
+class TransactionItem(models.Model):
+    """Individual product line item within a transaction."""
+
+    transaction = models.ForeignKey(
+        Transaction,
+        on_delete=models.CASCADE,
+        related_name="items",
+    )
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.PROTECT,
+        related_name="transaction_items",
+    )
+    quantity = models.PositiveIntegerField(default=1)
+    unit_price = models.DecimalField(max_digits=10, decimal_places=2)
+    line_total = models.DecimalField(max_digits=12, decimal_places=2)
+
+    def __str__(self):
+        return f"{self.quantity}x {self.product.name}"
