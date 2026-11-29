@@ -16,9 +16,15 @@ function getRoleTarget(user) {
 
 function normalizePath(pathname) {
   const clean = (pathname || "").replace(/^#/, "");
-  if (clean.startsWith("/admin")) return "/admin";
-  if (clean.startsWith("/cashier")) return "/cashier";
+  if (clean.startsWith("/admin")) return clean.startsWith("/admin/") ? clean : "/admin";
+  if (clean.startsWith("/cashier")) return clean.startsWith("/cashier/") ? clean : "/cashier";
   return "/login";
+}
+
+function extractSection(path) {
+  const parts = path.split("/").filter(Boolean);
+  // e.g. /admin/products -> "products", /cashier/transactions -> "transactions"
+  return parts[1] || null;
 }
 
 function getCurrentRoute() {
@@ -31,7 +37,10 @@ function getCurrentRoute() {
 export default function App() {
   const [user, setUser] = useState(null);
   const [path, setPath] = useState(() => getCurrentRoute());
-  const [activeSection, setActiveSection] = useState("dashboard");
+  const [activeSection, setActiveSection] = useState(() => {
+    const sec = extractSection(getCurrentRoute());
+    return sec || "dashboard";
+  });
   const [bootstrapping, setBootstrapping] = useState(true);
 
   useEffect(() => {
@@ -50,11 +59,16 @@ export default function App() {
       }
     }
     setPath(normalized);
+    const sec = extractSection(normalized);
+    if (sec) setActiveSection(sec);
   }, []);
 
   useEffect(() => {
     function handleRouteChange() {
-      setPath(getCurrentRoute());
+      const route = getCurrentRoute();
+      setPath(route);
+      const sec = extractSection(route);
+      if (sec) setActiveSection(sec);
     }
     window.addEventListener("popstate", handleRouteChange);
     window.addEventListener("hashchange", handleRouteChange);
@@ -72,8 +86,11 @@ export default function App() {
         const currentUser = await fetchCurrentUser();
         if (!active) return;
         setUser(currentUser);
+        const restoredSection = extractSection(getCurrentRoute());
         if (currentUser.role !== "admin") {
-          setActiveSection("pos");
+          setActiveSection(restoredSection && ["pos", "transactions"].includes(restoredSection) ? restoredSection : "pos");
+        } else if (restoredSection) {
+          setActiveSection(restoredSection);
         }
         const roleTarget = getRoleTarget(currentUser);
         const requested = getCurrentRoute();
@@ -158,7 +175,14 @@ export default function App() {
     <MainLayout
       user={user}
       activeSection={activeSection}
-      onSelectSection={setActiveSection}
+      onSelectSection={(section) => {
+        setActiveSection(section);
+        const base = user?.role === "admin" ? "/admin" : "/cashier";
+        const targetHash = `#${base}/${section}`;
+        if (window.location.hash !== targetHash) {
+          window.history.replaceState(null, "", `/${targetHash}`);
+        }
+      }}
       onLogout={() => {
         setUser(null);
         setActiveSection("dashboard");

@@ -190,7 +190,6 @@ export default function ProductFormModal({
       category: resolvedCategory,
       description: description.trim(),
       price: resolvedPrice.toFixed(2),
-      stock: product?.stock ?? 0,
       is_available: isAvailable,
       is_active: isActive,
       variants: cleanedVariants,

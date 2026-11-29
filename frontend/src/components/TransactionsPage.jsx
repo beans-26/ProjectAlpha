@@ -123,7 +123,6 @@ export default function TransactionsPage() {
           >
             <option value="">All Payment Methods</option>
             <option value="cash">Cash</option>
-            <option value="qr">QR Payment</option>
             <option value="card">Card</option>
             <option value="ewallet">E-Wallet</option>
           </select>

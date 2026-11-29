@@ -414,7 +414,6 @@ class ProductAnalyticsView(APIView):
                 "sku": p.sku,
                 "category": p.category,
                 "price": _decimal_to_float(p.price),
-                "stock": p.stock,
                 "is_available": p.is_available,
                 "is_active": p.is_active,
                 "units_sold": p.units_sold,

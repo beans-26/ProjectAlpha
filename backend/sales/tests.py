@@ -349,11 +349,6 @@ class POSCheckoutTests(APITestCase):
         self.assertEqual(Decimal(res.data["change_amount"]), Decimal("7.75"))
         self.assertEqual(len(res.data["items"]), 2)
 
-        self.p1.refresh_from_db()
-        self.p2.refresh_from_db()
-        self.assertEqual(self.p1.stock, 8)
-        self.assertEqual(self.p2.stock, 0)
-
         receipt_res = self.client.get(
             reverse("sales-transaction-detail", args=[res.data["id"]])
         )

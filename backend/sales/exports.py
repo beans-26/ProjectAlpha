@@ -44,13 +44,13 @@ def build_sales_report_xlsx(report):
     comp = report["comparison"]
 
     rows = [
-        ["ProjectAlpha POS - Sales Report"],
+        ["Hotdog ni Besh POS - Sales Report"],
         ["Primary Period", f"{period['start_date']} to {period['end_date']}"],
         ["Comparison Period", f"{comp['start_date']} to {comp['end_date']}"],
         [],
         ["Summary Metric", "Current Period", "Comparison Period", "Change", "Change (%)"],
         [
-            "Total Sales (USD)",
+            "Total Sales (PHP)",
             period["total_sales"],
             comp["total_sales"],
             comp["sales_delta"],
@@ -71,7 +71,7 @@ def build_sales_report_xlsx(report):
             f"{comp['units_delta_pct']}%",
         ],
         [
-            "Average Ticket (USD)",
+            "Average Ticket (PHP)",
             period["average_ticket"],
             comp["average_ticket"],
             round(period["average_ticket"] - comp["average_ticket"], 2),
@@ -79,14 +79,14 @@ def build_sales_report_xlsx(report):
         ],
         [],
         ["Payment Method Breakdown"],
-        ["Method", "Transactions", "Total Sales (USD)"],
+        ["Method", "Transactions", "Total Sales (PHP)"],
     ]
     for pm in period["payment_breakdown"]:
         rows.append([pm["label"], pm["count"], pm["total"]])
 
     rows.append([])
     rows.append(["Daily Sales Breakdown"])
-    rows.append(["Date", "Transactions", "Units Sold", "Total Sales (USD)"])
+    rows.append(["Date", "Transactions", "Units Sold", "Total Sales (PHP)"])
     for day in period["daily_breakdown"]:
         rows.append([day["date"], day["transactions"], day["units_sold"], day["total_sales"]])
 
@@ -157,21 +157,21 @@ def build_sales_report_pdf(report):
     comp = report["comparison"]
 
     lines = [
-        ("title", "ProjectAlpha POS - Sales Report"),
+        ("title", "Hotdog ni Besh POS - Sales Report"),
         ("sub", f"Primary Period: {period['start_date']} to {period['end_date']}"),
         ("sub", f"Comparison Period: {comp['start_date']} to {comp['end_date']}"),
         ("blank", ""),
         ("heading", "Period Comparison Summary"),
-        ("body", f"Total Sales:       ${period['total_sales']:,.2f}   (Prev: ${comp['total_sales']:,.2f} | Delta: {comp['sales_delta']:+,.2f}, {comp['sales_delta_pct']:+.1f}%)"),
+        ("body", f"Total Sales:       PHP {period['total_sales']:,.2f}   (Prev: PHP {comp['total_sales']:,.2f} | Delta: {comp['sales_delta']:+,.2f}, {comp['sales_delta_pct']:+.1f}%)"),
         ("body", f"Transactions:      {period['transactions_count']}   (Prev: {comp['transactions_count']} | Delta: {comp['transactions_delta']:+d}, {comp['transactions_delta_pct']:+.1f}%)"),
         ("body", f"Units Sold:        {period['units_sold']}   (Prev: {comp['units_sold']} | Delta: {comp['units_delta']:+d}, {comp['units_delta_pct']:+.1f}%)"),
-        ("body", f"Average Ticket:    ${period['average_ticket']:,.2f}   (Prev: ${comp['average_ticket']:,.2f})"),
+        ("body", f"Average Ticket:    PHP {period['average_ticket']:,.2f}   (Prev: PHP {comp['average_ticket']:,.2f})"),
         ("blank", ""),
         ("heading", "Payment Method Breakdown"),
     ]
     for pm in period["payment_breakdown"]:
         lines.append(
-            ("body", f"  - {pm['label']:<14} {pm['count']:>4} txns   ${pm['total']:,.2f}")
+            ("body", f"  - {pm['label']:<14} {pm['count']:>4} txns   PHP {pm['total']:,.2f}")
         )
 
     lines.append(("blank", ""))
@@ -182,7 +182,7 @@ def build_sales_report_pdf(report):
         lines.append(
             (
                 "body",
-                f"{day['date']}    {day['transactions']:>12}   {day['units_sold']:>10}   ${day['total_sales']:>10,.2f}",
+                f"{day['date']}    {day['transactions']:>12}   {day['units_sold']:>10}   PHP {day['total_sales']:>10,.2f}",
             )
         )
 

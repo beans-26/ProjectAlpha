@@ -127,7 +127,13 @@ export default function ProductsPage({ user }) {
     setNotice({ type: "", text: "" });
     try {
       const nextAvailable = !product.is_available;
-      await updateProduct(product.id, { is_available: nextAvailable });
+      const payload = nextAvailable
+        ? { is_available: true, is_active: true }
+        : { is_available: false };
+      const updated = await updateProduct(product.id, payload);
+      setProducts((prev) =>
+        prev.map((p) => (p.id === product.id ? { ...p, ...updated } : p))
+      );
       setNotice({
         type: "info",
         text: `"${product.name}" marked as ${nextAvailable ? "Available" : "Unavailable"}.`,

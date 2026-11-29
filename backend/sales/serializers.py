@@ -33,7 +33,7 @@ class ProductSerializer(serializers.ModelSerializer):
         model = Product
         fields = (
             "id", "name", "sku", "category", "description",
-            "image", "image_url", "price", "stock",
+            "image", "image_url", "price",
             "is_available", "is_active",
             "units_sold", "revenue", "variants",
         )
@@ -41,9 +41,7 @@ class ProductSerializer(serializers.ModelSerializer):
 
     def get_image_url(self, obj):
         if obj.image:
-            request = self.context.get("request")
-            if request:
-                return request.build_absolute_uri(obj.image.url)
+            # Always return a relative URL so the frontend fetches from same origin
             return obj.image.url
         return None
 
@@ -60,7 +58,7 @@ class ProductCreateUpdateSerializer(serializers.ModelSerializer):
         model = Product
         fields = (
             "name", "sku", "category", "description",
-            "image", "remove_image", "price", "stock",
+            "image", "remove_image", "price",
             "is_available", "is_active", "variants",
         )
 
@@ -425,9 +423,7 @@ class CheckoutSerializer(serializers.Serializer):
                     unit_price=spec["unit_price"],
                     line_total=spec["line_total"],
                 )
-                if product.stock > 0:
-                    product.stock = max(0, product.stock - spec["quantity"])
-                    product.save(update_fields=["stock"])
+
 
         return Transaction.objects.select_related("cashier").prefetch_related(
             "items__product"

@@ -44,6 +44,7 @@ async function apiFetch(path, options = {}) {
     typeof FormData !== "undefined" && options.body instanceof FormData;
   const response = await fetch(url, {
     credentials: "include",
+    cache: "no-store",
     ...options,
     headers: {
       ...(isFormData ? {} : { "Content-Type": "application/json" }),
