@@ -15,14 +15,22 @@ function getRoleTarget(user) {
 }
 
 function normalizePath(pathname) {
-  if (pathname.startsWith("/admin")) return "/admin";
-  if (pathname.startsWith("/cashier")) return "/cashier";
+  const clean = (pathname || "").replace(/^#/, "");
+  if (clean.startsWith("/admin")) return "/admin";
+  if (clean.startsWith("/cashier")) return "/cashier";
   return "/login";
+}
+
+function getCurrentRoute() {
+  if (window.location.hash) {
+    return normalizePath(window.location.hash);
+  }
+  return normalizePath(window.location.pathname);
 }
 
 export default function App() {
   const [user, setUser] = useState(null);
-  const [path, setPath] = useState(() => normalizePath(window.location.pathname));
+  const [path, setPath] = useState(() => getCurrentRoute());
   const [activeSection, setActiveSection] = useState("dashboard");
   const [bootstrapping, setBootstrapping] = useState(true);
 
@@ -32,22 +40,28 @@ export default function App() {
 
   const navigate = useCallback((nextPath, replace = false) => {
     const normalized = normalizePath(nextPath);
-    if (window.location.pathname !== normalized) {
+    const targetHash = `#${normalized}`;
+    if (window.location.hash !== targetHash || window.location.pathname !== "/") {
+      const targetUrl = `/${targetHash}`;
       if (replace) {
-        window.history.replaceState(null, "", normalized);
+        window.history.replaceState(null, "", targetUrl);
       } else {
-        window.history.pushState(null, "", normalized);
+        window.history.pushState(null, "", targetUrl);
       }
     }
     setPath(normalized);
   }, []);
 
   useEffect(() => {
-    function handlePopState() {
-      setPath(normalizePath(window.location.pathname));
+    function handleRouteChange() {
+      setPath(getCurrentRoute());
     }
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
+    window.addEventListener("popstate", handleRouteChange);
+    window.addEventListener("hashchange", handleRouteChange);
+    return () => {
+      window.removeEventListener("popstate", handleRouteChange);
+      window.removeEventListener("hashchange", handleRouteChange);
+    };
   }, []);
 
   useEffect(() => {
@@ -62,7 +76,7 @@ export default function App() {
           setActiveSection("pos");
         }
         const roleTarget = getRoleTarget(currentUser);
-        const requested = normalizePath(window.location.pathname);
+        const requested = getCurrentRoute();
         if (
           requested === "/login" ||
           (requested === "/admin" && currentUser.role !== "admin")
