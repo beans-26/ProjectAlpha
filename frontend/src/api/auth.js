@@ -40,11 +40,13 @@ export class ApiError extends Error {
 
 async function apiFetch(path, options = {}) {
   const url = `${API_BASE}${path}`;
+  const isFormData =
+    typeof FormData !== "undefined" && options.body instanceof FormData;
   const response = await fetch(url, {
     credentials: "include",
     ...options,
     headers: {
-      "Content-Type": "application/json",
+      ...(isFormData ? {} : { "Content-Type": "application/json" }),
       ...(options.headers || {}),
     },
   });
@@ -100,8 +102,147 @@ export async function fetchDashboardSummary() {
   return authenticatedFetch("/api/sales/dashboard/", { method: "GET" });
 }
 
-export async function fetchProducts() {
-  return authenticatedFetch("/api/sales/products/", { method: "GET" });
+export async function fetchProducts({ search = "", category = "", show = "" } = {}) {
+  const params = new URLSearchParams();
+  if (search.trim()) params.set("search", search.trim());
+  if (category.trim()) params.set("category", category.trim());
+  if (show.trim()) params.set("show", show.trim());
+  const query = params.toString();
+  const res = await authenticatedFetch(
+    `/api/sales/products/${query ? `?${query}` : ""}`,
+    { method: "GET" }
+  );
+  if (Array.isArray(res)) {
+    return { categories: [], products: res };
+  }
+  return {
+    categories: res?.categories || [],
+    products: res?.products || [],
+  };
+}
+
+function buildProductBody(payload) {
+  if (payload instanceof FormData) return payload;
+  const hasFile = payload?.image instanceof File;
+  if (!hasFile) {
+    return JSON.stringify(payload);
+  }
+  const formData = new FormData();
+  for (const [key, value] of Object.entries(payload)) {
+    if (value === undefined || value === null) continue;
+    if (key === "image") {
+      formData.append("image", value);
+    } else if (typeof value === "boolean") {
+      formData.append(key, value ? "true" : "false");
+    } else if (Array.isArray(value) || typeof value === "object") {
+      formData.append(key, JSON.stringify(value));
+    } else {
+      formData.append(key, String(value));
+    }
+  }
+  return formData;
+}
+
+export async function createProduct(payload) {
+  return authenticatedFetch("/api/sales/products/", {
+    method: "POST",
+    body: buildProductBody(payload),
+  });
+}
+
+export async function updateProduct(productId, payload) {
+  return authenticatedFetch(`/api/sales/products/${productId}/`, {
+    method: "PATCH",
+    body: buildProductBody(payload),
+  });
+}
+
+export async function submitCheckout({
+  items,
+  paymentMethod,
+  amountTendered,
+  customerName,
+}) {
+  const body = {
+    items,
+    payment_method: paymentMethod,
+    customer_name: customerName ? customerName.trim() : "",
+  };
+  if (paymentMethod === "cash") {
+    body.amount_tendered = amountTendered;
+  }
+  return authenticatedFetch("/api/sales/checkout/", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function fetchTransactionReceipt(transactionId) {
+  return authenticatedFetch(`/api/sales/transactions/${transactionId}/`, {
+    method: "GET",
+  });
+}
+
+export async function fetchTransactions({
+  search = "",
+  date = "",
+  paymentMethod = "",
+} = {}) {
+  const params = new URLSearchParams();
+  if (search.trim()) params.set("search", search.trim());
+  if (date.trim()) params.set("date", date.trim());
+  if (paymentMethod.trim()) params.set("payment_method", paymentMethod.trim());
+  const query = params.toString();
+  return authenticatedFetch(
+    `/api/sales/transactions/${query ? `?${query}` : ""}`,
+    { method: "GET" }
+  );
+}
+
+export async function fetchProductAnalytics() {
+  return authenticatedFetch("/api/sales/product-analytics/", { method: "GET" });
+}
+
+function buildReportQuery({ startDate, endDate, compareStartDate, compareEndDate, exportFormat } = {}) {
+  const params = new URLSearchParams();
+  if (startDate) params.set("start_date", startDate);
+  if (endDate) params.set("end_date", endDate);
+  if (compareStartDate) params.set("compare_start_date", compareStartDate);
+  if (compareEndDate) params.set("compare_end_date", compareEndDate);
+  if (exportFormat) params.set("export_format", exportFormat);
+  return params.toString();
+}
+
+export async function fetchSalesReport(options = {}) {
+  const query = buildReportQuery(options);
+  return authenticatedFetch(
+    `/api/sales/reports/${query ? `?${query}` : ""}`,
+    { method: "GET" }
+  );
+}
+
+export async function downloadSalesReport(options = {}) {
+  const query = buildReportQuery(options);
+  const url = `${API_BASE}/api/sales/reports/export/${query ? `?${query}` : ""}`;
+  let response = await fetch(url, { credentials: "include" });
+  if (response.status === 401) {
+    await refreshCookieSession();
+    response = await fetch(url, { credentials: "include" });
+  }
+  if (!response.ok) {
+    throw new ApiError(`Export failed (${response.status})`, response.status);
+  }
+  const blob = await response.blob();
+  const ext = options.exportFormat === "pdf" ? "pdf" : "xlsx";
+  const filename = `sales-report-${options.startDate || "latest"}-to-${options.endDate || "today"}.${ext}`;
+  const blobUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = blobUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(blobUrl);
 }
 
 export async function fetchAdminUsers() {
@@ -133,6 +274,21 @@ export async function updateAdminUser(userId, patch) {
   return authenticatedFetch(`/api/auth/users/${userId}/`, {
     method: "PATCH",
     body: JSON.stringify(patch),
+  });
+}
+
+export async function changePassword({
+  currentPassword,
+  newPassword,
+  confirmPassword,
+}) {
+  return authenticatedFetch("/api/auth/change-password/", {
+    method: "POST",
+    body: JSON.stringify({
+      current_password: currentPassword,
+      new_password: newPassword,
+      confirm_password: confirmPassword,
+    }),
   });
 }
 

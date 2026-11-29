@@ -5,17 +5,24 @@ from decimal import Decimal
 
 from django.db.models import Count, Q, Sum
 from django.db.models.functions import Coalesce
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 from rest_framework import permissions, status
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .exports import build_sales_report_pdf, build_sales_report_xlsx
+
 from .models import Product, Transaction, TransactionItem
+from .mongo import sync_transaction_by_id
 from .serializers import (
+    CheckoutSerializer,
     ProductCreateUpdateSerializer,
     ProductSerializer,
+    ReceiptSerializer,
     TransactionSerializer,
 )
 
@@ -26,9 +33,16 @@ def _decimal_to_float(value):
     return float(round(Decimal(value), 2))
 
 
+def _annotated_products_queryset():
+    return Product.objects.prefetch_related("variants").annotate(
+        units_sold=Coalesce(Sum("transaction_items__quantity"), 0),
+        revenue=Coalesce(Sum("transaction_items__line_total"), Decimal("0.00")),
+    )
+
+
 class ProductListCreateView(APIView):
     """
-    GET  — List all products with optional ?search= and ?category= filters.
+    GET  — List all products with optional ?search=, ?category=, and ?show= filters.
     POST — Create a new product (admin only, supports multipart image upload).
     """
 
@@ -40,10 +54,7 @@ class ProductListCreateView(APIView):
         return [permissions.IsAuthenticated()]
 
     def get(self, request):
-        qs = Product.objects.annotate(
-            units_sold=Coalesce(Sum("transaction_items__quantity"), 0),
-            revenue=Coalesce(Sum("transaction_items__line_total"), Decimal("0.00")),
-        )
+        qs = _annotated_products_queryset()
 
         search = request.query_params.get("search", "").strip()
         if search:
@@ -51,6 +62,7 @@ class ProductListCreateView(APIView):
                 Q(name__icontains=search)
                 | Q(sku__icontains=search)
                 | Q(description__icontains=search)
+                | Q(category__icontains=search)
             )
 
         category = request.query_params.get("category", "").strip()
@@ -62,8 +74,12 @@ class ProductListCreateView(APIView):
             qs = qs.filter(is_available=True, is_active=True)
         elif show == "unavailable":
             qs = qs.filter(Q(is_available=False) | Q(is_active=False))
+        elif show == "deactivated":
+            qs = qs.filter(is_active=False)
+        elif show == "active":
+            qs = qs.filter(is_active=True)
 
-        qs = qs.order_by("-units_sold", "name")
+        qs = qs.order_by("-is_active", "-units_sold", "name")
 
         categories = sorted(
             Product.objects.values_list("category", flat=True).distinct()
@@ -79,7 +95,8 @@ class ProductListCreateView(APIView):
         serializer = ProductCreateUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         product = serializer.save()
-        out = ProductSerializer(product, context={"request": request})
+        annotated = _annotated_products_queryset().get(pk=product.pk)
+        out = ProductSerializer(annotated, context={"request": request})
         return Response(out.data, status=status.HTTP_201_CREATED)
 
 
@@ -100,22 +117,20 @@ class ProductDetailView(APIView):
     def _get_product(self, product_id):
         return get_object_or_404(Product, pk=product_id)
 
+    def _serialize_product(self, product_id, request):
+        annotated = _annotated_products_queryset().get(pk=product_id)
+        return ProductSerializer(annotated, context={"request": request}).data
+
     def get(self, request, product_id):
         product = self._get_product(product_id)
-        qs = Product.objects.filter(pk=product.pk).annotate(
-            units_sold=Coalesce(Sum("transaction_items__quantity"), 0),
-            revenue=Coalesce(Sum("transaction_items__line_total"), Decimal("0.00")),
-        )
-        serializer = ProductSerializer(qs.first(), context={"request": request})
-        return Response(serializer.data, status=status.HTTP_200_OK)
+        return Response(self._serialize_product(product.pk, request), status=status.HTTP_200_OK)
 
     def put(self, request, product_id):
         product = self._get_product(product_id)
         serializer = ProductCreateUpdateSerializer(product, data=request.data)
         serializer.is_valid(raise_exception=True)
         serializer.save()
-        out = ProductSerializer(product, context={"request": request})
-        return Response(out.data, status=status.HTTP_200_OK)
+        return Response(self._serialize_product(product.pk, request), status=status.HTTP_200_OK)
 
     def patch(self, request, product_id):
         product = self._get_product(product_id)
@@ -124,12 +139,11 @@ class ProductDetailView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         serializer.save()
-        out = ProductSerializer(product, context={"request": request})
-        return Response(out.data, status=status.HTTP_200_OK)
+        return Response(self._serialize_product(product.pk, request), status=status.HTTP_200_OK)
 
 
 class DashboardSummaryView(APIView):
-    """Return today's sales, transaction counts, weekly/monthly series, best sellers, and recent orders."""
+    """Return daily, weekly, monthly, and annual sales, best sellers, and recent orders."""
 
     permission_classes = (permissions.IsAuthenticated,)
 
@@ -138,6 +152,7 @@ class DashboardSummaryView(APIView):
         today = timezone.localdate(now)
         week_start_date = today - timedelta(days=6)
         month_start_date = today - timedelta(days=29)
+        year_start_date = today - timedelta(days=364)
 
         completed_txns = Transaction.objects.filter(status=Transaction.STATUS_COMPLETED)
 
@@ -150,15 +165,43 @@ class DashboardSummaryView(APIView):
             count=Count("id"),
         )
 
-        recent_30_qs = completed_txns.filter(
-            created_at__date__gte=month_start_date
+        # Hourly breakdown for today (Daily series)
+        today_rows = completed_txns.filter(created_at__date=today).values(
+            "created_at", "total_amount"
+        )
+        hourly_totals = {}
+        hourly_counts = {}
+        for row in today_rows:
+            hr = timezone.localtime(row["created_at"]).hour
+            hourly_totals[hr] = hourly_totals.get(hr, Decimal("0.00")) + row["total_amount"]
+            hourly_counts[hr] = hourly_counts.get(hr, 0) + 1
+
+        daily_series = []
+        for hour in range(24):
+            h_total = hourly_totals.get(hour, Decimal("0.00"))
+            h_count = hourly_counts.get(hour, 0)
+            daily_series.append({
+                "date": f"{today.isoformat()}T{hour:02d}:00",
+                "label": f"{hour:02d}:00",
+                "total": _decimal_to_float(h_total),
+                "transactions": h_count,
+            })
+
+        recent_365_qs = completed_txns.filter(
+            created_at__date__gte=year_start_date
         ).values("created_at", "total_amount")
         daily_totals = {}
         daily_counts = {}
-        for row in recent_30_qs:
-            row_date = timezone.localdate(row["created_at"])
+        monthly_bucket_totals = {}
+        monthly_bucket_counts = {}
+        for row in recent_365_qs:
+            local_dt = timezone.localtime(row["created_at"])
+            row_date = local_dt.date()
             daily_totals[row_date] = daily_totals.get(row_date, Decimal("0.00")) + row["total_amount"]
             daily_counts[row_date] = daily_counts.get(row_date, 0) + 1
+            ym = (row_date.year, row_date.month)
+            monthly_bucket_totals[ym] = monthly_bucket_totals.get(ym, Decimal("0.00")) + row["total_amount"]
+            monthly_bucket_counts[ym] = monthly_bucket_counts.get(ym, 0) + 1
 
         weekly_series = []
         weekly_total = Decimal("0.00")
@@ -190,6 +233,26 @@ class DashboardSummaryView(APIView):
                 "label": day.strftime("%b %d"),
                 "total": _decimal_to_float(day_total),
                 "transactions": day_count,
+            })
+
+        annual_series = []
+        annual_total = Decimal("0.00")
+        annual_count = 0
+        cur_year, cur_month = today.year, today.month
+        for months_back in range(11, -1, -1):
+            m_idx = (cur_year * 12 + (cur_month - 1)) - months_back
+            y, m0 = divmod(m_idx, 12)
+            m = m0 + 1
+            m_total = monthly_bucket_totals.get((y, m), Decimal("0.00"))
+            m_count = monthly_bucket_counts.get((y, m), 0)
+            annual_total += m_total
+            annual_count += m_count
+            month_date = today.replace(year=y, month=m, day=1)
+            annual_series.append({
+                "date": f"{y:04d}-{m:02d}",
+                "label": month_date.strftime("%b %y"),
+                "total": _decimal_to_float(m_total),
+                "transactions": m_count,
             })
 
         best_selling_qs = (
@@ -236,9 +299,352 @@ class DashboardSummaryView(APIView):
                 "weekly_transactions": weekly_count,
                 "monthly_sales": _decimal_to_float(monthly_total),
                 "monthly_transactions": monthly_count,
+                "annual_sales": _decimal_to_float(annual_total),
+                "annual_transactions": annual_count,
             },
+            "daily_series": daily_series,
             "weekly_series": weekly_series,
             "monthly_series": monthly_series,
+            "annual_series": annual_series,
             "best_selling_products": best_selling_products,
             "recent_transactions": recent_transactions,
         }, status=status.HTTP_200_OK)
+
+
+class CheckoutView(APIView):
+    """POST — Process a POS order (Cash or QR payment) and return a full receipt."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def post(self, request):
+        serializer = CheckoutSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        txn = serializer.save()
+        sync_transaction_by_id(txn.id)
+        return Response(ReceiptSerializer(txn).data, status=status.HTTP_201_CREATED)
+
+
+class TransactionListView(APIView):
+    """
+    GET — List completed transactions with ?search= (reference), ?date= (YYYY-MM-DD),
+    and ?payment_method= filters.
+    """
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get(self, request):
+        qs = (
+            Transaction.objects.select_related("cashier")
+            .filter(status=Transaction.STATUS_COMPLETED)
+            .annotate(items_count=Coalesce(Sum("items__quantity"), 0))
+        )
+
+        search = request.query_params.get("search", "").strip()
+        if search:
+            qs = qs.filter(reference__icontains=search)
+
+        date_str = request.query_params.get("date", "").strip()
+        if date_str:
+            parsed = parse_date(date_str)
+            if parsed is None:
+                return Response(
+                    {"detail": "Invalid date format. Expected YYYY-MM-DD."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            qs = qs.filter(created_at__date=parsed)
+
+        payment_method = request.query_params.get("payment_method", "").strip().lower()
+        if payment_method:
+            qs = qs.filter(payment_method__iexact=payment_method)
+
+        qs = qs.order_by("-created_at", "-id")
+        agg = qs.aggregate(
+            total_revenue=Coalesce(Sum("total_amount"), Decimal("0.00")),
+            count=Count("id"),
+        )
+        serializer = TransactionSerializer(qs, many=True)
+        return Response(
+            {
+                "summary": {
+                    "count": agg["count"] or 0,
+                    "total_revenue": _decimal_to_float(agg["total_revenue"]),
+                },
+                "transactions": serializer.data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class TransactionDetailView(APIView):
+    """GET — Retrieve receipt details for a single transaction."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get(self, request, transaction_id):
+        txn = get_object_or_404(
+            Transaction.objects.select_related("cashier").prefetch_related(
+                "items__product"
+            ),
+            pk=transaction_id,
+        )
+        return Response(ReceiptSerializer(txn).data, status=status.HTTP_200_OK)
+
+
+class ProductAnalyticsView(APIView):
+    """GET — Return best-selling products, least-selling products, and total units sold."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get(self, request):
+        completed_filter = Q(
+            transaction_items__transaction__status=Transaction.STATUS_COMPLETED
+        )
+        qs = Product.objects.annotate(
+            units_sold=Coalesce(Sum("transaction_items__quantity", filter=completed_filter), 0),
+            revenue=Coalesce(
+                Sum("transaction_items__line_total", filter=completed_filter),
+                Decimal("0.00"),
+            ),
+        )
+
+        def serialize_row(p):
+            return {
+                "id": p.id,
+                "name": p.name,
+                "sku": p.sku,
+                "category": p.category,
+                "price": _decimal_to_float(p.price),
+                "stock": p.stock,
+                "is_available": p.is_available,
+                "is_active": p.is_active,
+                "units_sold": p.units_sold,
+                "revenue": _decimal_to_float(p.revenue),
+            }
+
+        all_rows = [serialize_row(p) for p in qs.order_by("-units_sold", "-revenue", "name")]
+        best_selling = all_rows[:5]
+        active_rows = [row for row in all_rows if row["is_active"]]
+        least_selling = sorted(
+            active_rows,
+            key=lambda r: (r["units_sold"], r["revenue"], r["name"]),
+        )[:5]
+
+        total_units_sold = sum(r["units_sold"] for r in all_rows)
+        total_revenue = round(sum(r["revenue"] for r in all_rows), 2)
+        products_with_sales = sum(1 for r in all_rows if r["units_sold"] > 0)
+
+        return Response(
+            {
+                "summary": {
+                    "total_units_sold": total_units_sold,
+                    "total_revenue": total_revenue,
+                    "total_products": len(all_rows),
+                    "products_with_sales": products_with_sales,
+                },
+                "best_selling": best_selling,
+                "least_selling": least_selling,
+                "products": all_rows,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+def _summarize_period(start_date, end_date):
+    txns = Transaction.objects.filter(
+        status=Transaction.STATUS_COMPLETED,
+        created_at__date__gte=start_date,
+        created_at__date__lte=end_date,
+    )
+    agg = txns.aggregate(
+        total_sales=Coalesce(Sum("total_amount"), Decimal("0.00")),
+        transactions_count=Count("id"),
+    )
+    units_agg = TransactionItem.objects.filter(
+        transaction__status=Transaction.STATUS_COMPLETED,
+        transaction__created_at__date__gte=start_date,
+        transaction__created_at__date__lte=end_date,
+    ).aggregate(units_sold=Coalesce(Sum("quantity"), 0))
+
+    total_sales = agg["total_sales"] or Decimal("0.00")
+    tx_count = agg["transactions_count"] or 0
+    avg_ticket = (total_sales / tx_count) if tx_count > 0 else Decimal("0.00")
+
+    # Daily breakdown
+    daily_map = {}
+    for row in txns.values("created_at", "total_amount"):
+        d = timezone.localtime(row["created_at"]).date()
+        entry = daily_map.setdefault(d, {"transactions": 0, "total_sales": Decimal("0.00"), "units_sold": 0})
+        entry["transactions"] += 1
+        entry["total_sales"] += row["total_amount"]
+
+    for item_row in TransactionItem.objects.filter(
+        transaction__status=Transaction.STATUS_COMPLETED,
+        transaction__created_at__date__gte=start_date,
+        transaction__created_at__date__lte=end_date,
+    ).values("transaction__created_at", "quantity"):
+        d = timezone.localtime(item_row["transaction__created_at"]).date()
+        entry = daily_map.setdefault(d, {"transactions": 0, "total_sales": Decimal("0.00"), "units_sold": 0})
+        entry["units_sold"] += item_row["quantity"]
+
+    days = (end_date - start_date).days + 1
+    daily_breakdown = []
+    for offset in range(days):
+        day = start_date + timedelta(days=offset)
+        entry = daily_map.get(day, {"transactions": 0, "total_sales": Decimal("0.00"), "units_sold": 0})
+        daily_breakdown.append({
+            "date": day.isoformat(),
+            "transactions": entry["transactions"],
+            "units_sold": entry["units_sold"],
+            "total_sales": _decimal_to_float(entry["total_sales"]),
+        })
+
+    # Payment breakdown
+    label_map = dict(Transaction.PAYMENT_CHOICES)
+    pm_rows = (
+        txns.values("payment_method")
+        .annotate(
+            count=Count("id"),
+            total=Coalesce(Sum("total_amount"), Decimal("0.00")),
+        )
+        .order_by("-total")
+    )
+    payment_breakdown = [
+        {
+            "payment_method": pm["payment_method"],
+            "label": label_map.get(pm["payment_method"], pm["payment_method"].title()),
+            "count": pm["count"],
+            "total": _decimal_to_float(pm["total"]),
+        }
+        for pm in pm_rows
+    ]
+
+    return {
+        "start_date": start_date.isoformat(),
+        "end_date": end_date.isoformat(),
+        "days": days,
+        "total_sales": _decimal_to_float(total_sales),
+        "transactions_count": tx_count,
+        "average_ticket": _decimal_to_float(avg_ticket),
+        "units_sold": units_agg["units_sold"] or 0,
+        "daily_breakdown": daily_breakdown,
+        "payment_breakdown": payment_breakdown,
+    }
+
+
+def _pct_delta(current, previous):
+    if previous == 0:
+        return 100.0 if current > 0 else 0.0
+    return round(((current - previous) / previous) * 100.0, 1)
+
+
+def _parse_report_dates(query_params):
+    today = timezone.localdate()
+    start_raw = (query_params.get("start_date") or "").strip()
+    end_raw = (query_params.get("end_date") or "").strip()
+
+    end_date = parse_date(end_raw) if end_raw else today
+    if end_raw and end_date is None:
+        return None, None, None, None, "Invalid end_date format. Expected YYYY-MM-DD."
+
+    start_date = parse_date(start_raw) if start_raw else (end_date - timedelta(days=29))
+    if start_raw and start_date is None:
+        return None, None, None, None, "Invalid start_date format. Expected YYYY-MM-DD."
+
+    if start_date > end_date:
+        return None, None, None, None, "start_date cannot be after end_date."
+
+    span_days = (end_date - start_date).days + 1
+    comp_start_raw = (query_params.get("compare_start_date") or "").strip()
+    comp_end_raw = (query_params.get("compare_end_date") or "").strip()
+
+    if comp_start_raw and comp_end_raw:
+        comp_start = parse_date(comp_start_raw)
+        comp_end = parse_date(comp_end_raw)
+        if comp_start is None or comp_end is None:
+            return None, None, None, None, "Invalid comparison date format. Expected YYYY-MM-DD."
+        if comp_start > comp_end:
+            return None, None, None, None, "compare_start_date cannot be after compare_end_date."
+    else:
+        comp_end = start_date - timedelta(days=1)
+        comp_start = comp_end - timedelta(days=span_days - 1)
+
+    return start_date, end_date, comp_start, comp_end, None
+
+
+def _build_sales_report(start_date, end_date, comp_start, comp_end):
+    period = _summarize_period(start_date, end_date)
+    comp = _summarize_period(comp_start, comp_end)
+    return {
+        "period": period,
+        "comparison": {
+            "start_date": comp["start_date"],
+            "end_date": comp["end_date"],
+            "days": comp["days"],
+            "total_sales": comp["total_sales"],
+            "transactions_count": comp["transactions_count"],
+            "average_ticket": comp["average_ticket"],
+            "units_sold": comp["units_sold"],
+            "sales_delta": round(period["total_sales"] - comp["total_sales"], 2),
+            "sales_delta_pct": _pct_delta(period["total_sales"], comp["total_sales"]),
+            "transactions_delta": period["transactions_count"] - comp["transactions_count"],
+            "transactions_delta_pct": _pct_delta(
+                period["transactions_count"], comp["transactions_count"]
+            ),
+            "units_delta": period["units_sold"] - comp["units_sold"],
+            "units_delta_pct": _pct_delta(period["units_sold"], comp["units_sold"]),
+        },
+    }
+
+
+class SalesReportView(APIView):
+    """GET — Filter sales reports by date range and compare against another period."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get(self, request):
+        start_date, end_date, comp_start, comp_end, err = _parse_report_dates(
+            request.query_params
+        )
+        if err:
+            return Response({"detail": err}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(
+            _build_sales_report(start_date, end_date, comp_start, comp_end),
+            status=status.HTTP_200_OK,
+        )
+
+
+class SalesReportExportView(APIView):
+    """GET — Export filtered & compared sales report to Excel (.xlsx) or PDF (.pdf)."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get(self, request):
+        start_date, end_date, comp_start, comp_end, err = _parse_report_dates(
+            request.query_params
+        )
+        if err:
+            return Response({"detail": err}, status=status.HTTP_400_BAD_REQUEST)
+
+        report = _build_sales_report(start_date, end_date, comp_start, comp_end)
+        fmt = (request.query_params.get("export_format") or "excel").strip().lower()
+        filename_base = f"sales-report-{start_date.isoformat()}-to-{end_date.isoformat()}"
+
+        if fmt in ("excel", "xlsx"):
+            payload = build_sales_report_xlsx(report)
+            response = HttpResponse(
+                payload,
+                content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+            response["Content-Disposition"] = f'attachment; filename="{filename_base}.xlsx"'
+            return response
+
+        if fmt == "pdf":
+            payload = build_sales_report_pdf(report)
+            response = HttpResponse(payload, content_type="application/pdf")
+            response["Content-Disposition"] = f'attachment; filename="{filename_base}.pdf"'
+            return response
+
+        return Response(
+            {"detail": "Unsupported export format. Use 'excel' or 'pdf'."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )

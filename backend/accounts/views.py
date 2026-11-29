@@ -13,6 +13,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from .serializers import (
     AdminCreateUserSerializer,
     AdminUpdateUserSerializer,
+    ChangePasswordSerializer,
     LoginSerializer,
     UserSerializer,
     blacklist_refresh_token,
@@ -206,3 +207,21 @@ class AdminUserDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(UserSerializer(target).data, status=status.HTTP_200_OK)
+
+
+class ChangePasswordView(APIView):
+    """Allow an authenticated user to change their own password."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def post(self, request):
+        serializer = ChangePasswordSerializer(
+            data=request.data,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(
+            {"detail": "Password updated successfully."},
+            status=status.HTTP_200_OK,
+        )

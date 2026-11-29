@@ -1,15 +1,29 @@
 """Tests for product CRUD, search, filter, availability, and dashboard."""
 
+import io
+import shutil
+import tempfile
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from django.urls import reverse
+from django.utils import timezone
+from PIL import Image
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from .models import Product, Transaction, TransactionItem
 
 User = get_user_model()
+
+
+def _make_test_image(name="test.png", color=(99, 102, 241)):
+    buf = io.BytesIO()
+    Image.new("RGB", (32, 32), color).save(buf, format="PNG")
+    buf.seek(0)
+    return SimpleUploadedFile(name, buf.read(), content_type="image/png")
 
 
 class ProductCRUDTests(APITestCase):
@@ -123,6 +137,72 @@ class ProductCRUDTests(APITestCase):
         for item in unavail_res.data["products"]:
             self.assertTrue(not item["is_available"] or not item["is_active"])
 
+        p.is_active = False
+        p.save()
+        deactivated_res = self.client.get(self.products_url, {"show": "deactivated"})
+        self.assertTrue(any(item["id"] == p.id for item in deactivated_res.data["products"]))
+        for item in deactivated_res.data["products"]:
+            self.assertFalse(item["is_active"])
+
+    def test_create_product_without_sku_and_replace_image(self):
+        self._login_as("admin_test")
+        media_dir = tempfile.mkdtemp()
+        try:
+            with override_settings(MEDIA_ROOT=media_dir):
+                create_res = self.client.post(
+                    self.products_url,
+                    {
+                        "name": "Iced Caramel Macchiato",
+                        "category": "Beverages",
+                        "description": "Espresso with vanilla and caramel.",
+                        "price": "5.75",
+                        "is_available": "true",
+                        "image": _make_test_image("first.png"),
+                    },
+                    format="multipart",
+                )
+                self.assertEqual(create_res.status_code, status.HTTP_201_CREATED)
+                self.assertTrue(create_res.data["sku"].startswith("ICE-"))
+                self.assertIsNotNone(create_res.data["image_url"])
+                first_image = create_res.data["image"]
+
+                detail_url = reverse("sales-product-detail", args=[create_res.data["id"]])
+                replace_res = self.client.patch(
+                    detail_url,
+                    {
+                        "price": "6.25",
+                        "image": _make_test_image("second.png", color=(34, 197, 94)),
+                    },
+                    format="multipart",
+                )
+                self.assertEqual(replace_res.status_code, status.HTTP_200_OK)
+                self.assertEqual(float(replace_res.data["price"]), 6.25)
+                self.assertNotEqual(replace_res.data["image"], first_image)
+
+                clear_res = self.client.patch(
+                    detail_url,
+                    {"remove_image": True},
+                    format="json",
+                )
+                self.assertEqual(clear_res.status_code, status.HTTP_200_OK)
+                self.assertIsNone(clear_res.data["image_url"])
+        finally:
+            shutil.rmtree(media_dir, ignore_errors=True)
+
+    def test_rejects_negative_price(self):
+        self._login_as("admin_test")
+        res = self.client.post(
+            self.products_url,
+            {
+                "name": "Bad Price Item",
+                "category": "General",
+                "price": "-2.50",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("price", res.data)
+
 
 class SalesDashboardTests(APITestCase):
     """Verify authenticated dashboard summary metrics."""
@@ -150,5 +230,212 @@ class SalesDashboardTests(APITestCase):
         )
         res = self.client.get(self.dashboard_url)
         self.assertEqual(res.status_code, status.HTTP_200_OK)
-        for key in ("kpis", "weekly_series", "monthly_series", "best_selling_products", "recent_transactions"):
+        for key in (
+            "kpis",
+            "daily_series",
+            "weekly_series",
+            "monthly_series",
+            "annual_series",
+            "best_selling_products",
+            "recent_transactions",
+        ):
             self.assertIn(key, res.data)
+        self.assertIn("annual_sales", res.data["kpis"])
+
+    def test_product_analytics_and_sales_reports_with_exports(self):
+        self.client.post(
+            self.login_url,
+            {"username": "cashier_test2", "password": self.password},
+            format="json",
+        )
+
+        analytics_res = self.client.get(reverse("sales-product-analytics"))
+        self.assertEqual(analytics_res.status_code, status.HTTP_200_OK)
+        self.assertIn("summary", analytics_res.data)
+        self.assertIn("best_selling", analytics_res.data)
+        self.assertIn("least_selling", analytics_res.data)
+        self.assertGreaterEqual(analytics_res.data["summary"]["total_units_sold"], 0)
+
+        today = timezone.localdate().isoformat()
+        report_res = self.client.get(
+            reverse("sales-reports"),
+            {"start_date": today, "end_date": today},
+        )
+        self.assertEqual(report_res.status_code, status.HTTP_200_OK)
+        self.assertIn("period", report_res.data)
+        self.assertIn("comparison", report_res.data)
+
+        xlsx_res = self.client.get(
+            reverse("sales-reports-export"),
+            {"start_date": today, "end_date": today, "export_format": "excel"},
+        )
+        self.assertEqual(xlsx_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(xlsx_res.content.startswith(b"PK"))
+
+        pdf_res = self.client.get(
+            reverse("sales-reports-export"),
+            {"start_date": today, "end_date": today, "export_format": "pdf"},
+        )
+        self.assertEqual(pdf_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(pdf_res.content.startswith(b"%PDF-"))
+
+
+class POSCheckoutTests(APITestCase):
+    """Verify POS checkout (cash + QR), change calculation, validation, and receipts."""
+
+    def setUp(self):
+        self.login_url = reverse("auth-login")
+        self.checkout_url = reverse("sales-checkout")
+        self.password = "StrongPass123!"
+        self.cashier = User.objects.create_user(
+            username="cashier_pos",
+            email="pos@test.local",
+            password=self.password,
+            is_staff=False,
+        )
+        self.p1 = Product.objects.create(
+            name="POS Coffee",
+            sku="POS-001",
+            category="Beverages",
+            price=Decimal("4.50"),
+            stock=10,
+            is_available=True,
+            is_active=True,
+        )
+        self.p2 = Product.objects.create(
+            name="POS Pastry",
+            sku="POS-002",
+            category="Bakery",
+            price=Decimal("3.25"),
+            stock=0,
+            is_available=True,
+            is_active=True,
+        )
+        self.unavailable = Product.objects.create(
+            name="POS Unavailable",
+            sku="POS-003",
+            category="Bakery",
+            price=Decimal("5.00"),
+            is_available=False,
+            is_active=True,
+        )
+
+    def _login(self):
+        self.client.post(
+            self.login_url,
+            {"username": "cashier_pos", "password": self.password},
+            format="json",
+        )
+
+    def test_cash_checkout_calculates_change_and_returns_receipt(self):
+        self._login()
+        res = self.client.post(
+            self.checkout_url,
+            {
+                "items": [
+                    {"product_id": self.p1.id, "quantity": 2},
+                    {"product_id": self.p2.id, "quantity": 1},
+                ],
+                "payment_method": "cash",
+                "amount_tendered": "20.00",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(res.data["reference"].startswith("TXN-"))
+        self.assertEqual(res.data["payment_method"], "cash")
+        self.assertEqual(Decimal(res.data["total_amount"]), Decimal("12.25"))
+        self.assertEqual(Decimal(res.data["amount_tendered"]), Decimal("20.00"))
+        self.assertEqual(Decimal(res.data["change_amount"]), Decimal("7.75"))
+        self.assertEqual(len(res.data["items"]), 2)
+
+        self.p1.refresh_from_db()
+        self.p2.refresh_from_db()
+        self.assertEqual(self.p1.stock, 8)
+        self.assertEqual(self.p2.stock, 0)
+
+        receipt_res = self.client.get(
+            reverse("sales-transaction-detail", args=[res.data["id"]])
+        )
+        self.assertEqual(receipt_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(receipt_res.data["reference"], res.data["reference"])
+
+    def test_qr_checkout_and_validation_guards(self):
+        self._login()
+        qr_res = self.client.post(
+            self.checkout_url,
+            {
+                "items": [{"product_id": self.p1.id, "quantity": 1}],
+                "payment_method": "qr",
+            },
+            format="json",
+        )
+        self.assertEqual(qr_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(qr_res.data["payment_method"], "qr")
+        self.assertEqual(Decimal(qr_res.data["change_amount"]), Decimal("0.00"))
+
+        short_cash = self.client.post(
+            self.checkout_url,
+            {
+                "items": [{"product_id": self.p1.id, "quantity": 2}],
+                "payment_method": "cash",
+                "amount_tendered": "5.00",
+            },
+            format="json",
+        )
+        self.assertEqual(short_cash.status_code, status.HTTP_400_BAD_REQUEST)
+
+        unavail_res = self.client.post(
+            self.checkout_url,
+            {
+                "items": [{"product_id": self.unavailable.id, "quantity": 1}],
+                "payment_method": "qr",
+            },
+            format="json",
+        )
+        self.assertEqual(unavail_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_transaction_history_search_date_payment_and_details(self):
+        self._login()
+        res = self.client.post(
+            self.checkout_url,
+            {
+                "items": [{"product_id": self.p1.id, "quantity": 2}],
+                "payment_method": "qr",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        ref = res.data["reference"]
+        txn_id = res.data["id"]
+
+        # Create a refunded transaction that should be excluded from completed history
+        Transaction.objects.create(
+            reference="TXN-REFUND-999",
+            cashier=self.cashier,
+            payment_method=Transaction.PAYMENT_CASH,
+            status=Transaction.STATUS_REFUNDED,
+            total_amount=Decimal("5.00"),
+        )
+
+        list_url = reverse("sales-transactions")
+        all_res = self.client.get(list_url)
+        self.assertEqual(all_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(all(t["status"] == "completed" for t in all_res.data["transactions"]))
+        self.assertFalse(any(t["reference"] == "TXN-REFUND-999" for t in all_res.data["transactions"]))
+
+        search_res = self.client.get(list_url, {"search": ref})
+        self.assertEqual(len(search_res.data["transactions"]), 1)
+        self.assertEqual(search_res.data["transactions"][0]["reference"], ref)
+
+        today_str = timezone.localdate().isoformat()
+        date_res = self.client.get(list_url, {"date": today_str, "payment_method": "qr"})
+        self.assertTrue(any(t["reference"] == ref for t in date_res.data["transactions"]))
+        for t in date_res.data["transactions"]:
+            self.assertEqual(t["payment_method"], "qr")
+
+        detail_res = self.client.get(reverse("sales-transaction-detail", args=[txn_id]))
+        self.assertEqual(detail_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(detail_res.data["cashier_info"]["username"], "cashier_pos")
+        self.assertEqual(detail_res.data["cashier_info"]["email"], "pos@test.local")
+        self.assertEqual(detail_res.data["payment_method"], "qr")

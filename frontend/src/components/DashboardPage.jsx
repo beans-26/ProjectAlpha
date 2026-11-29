@@ -4,7 +4,7 @@ import { fetchDashboardSummary } from "../api/auth.js";
 function formatCurrency(value) {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
-    currency: "USD",
+    currency: "PHP",
   }).format(Number(value || 0));
 }
 
@@ -208,7 +208,42 @@ export default function DashboardPage() {
           </button>
         </div>
 
-        <div className="table-wrap">
+        <div className="mobile-txn-list">
+          {recentTransactions.length === 0 ? (
+            <p className="muted">No transactions recorded yet.</p>
+          ) : (
+            recentTransactions.map((txn) => (
+              <div key={txn.id} className="mobile-txn-card">
+                <div className="mobile-txn-top">
+                  <strong>{txn.reference}</strong>
+                  <strong>{formatCurrency(txn.total_amount)}</strong>
+                </div>
+                <div className="mobile-txn-bottom">
+                  <span className="muted">
+                    {txn.cashier_display} ·{" "}
+                    <span className="capitalize">{txn.payment_method}</span> ·{" "}
+                    {txn.items_count} {txn.items_count === 1 ? "item" : "items"} ·{" "}
+                    {new Date(txn.created_at).toLocaleString([], {
+                      month: "numeric",
+                      day: "numeric",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                  <span
+                    className={`tag ${
+                      txn.status === "completed" ? "tag-active" : "tag-warning"
+                    }`}
+                  >
+                    {txn.status}
+                  </span>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="table-wrap desktop-table-only">
           <table className="users-table">
             <thead>
               <tr>
@@ -241,7 +276,7 @@ export default function DashboardPage() {
                     <td>
                       <span
                         className={`tag ${
-                          txn.status === "completed" ? "tag-active" : "tag-disabled"
+                          txn.status === "completed" ? "tag-active" : "tag-warning"
                         }`}
                       >
                         {txn.status}

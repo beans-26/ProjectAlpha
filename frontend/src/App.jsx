@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
+import logoImg from "./assets/logo.jpg";
 import { fetchCurrentUser } from "./api/auth.js";
 import { ProductsView, TransactionsView } from "./components/CatalogViews.jsx";
-import UserManagementPanel from "./components/Dashboard.jsx";
 import DashboardPage from "./components/DashboardPage.jsx";
 import LoginForm from "./components/LoginForm.jsx";
 import MainLayout from "./components/MainLayout.jsx";
+import POSPage from "./components/POSPage.jsx";
+import SalesReportsPage from "./components/SalesReportsPage.jsx";
+import SettingsPage from "./components/SettingsPage.jsx";
 
 function getRoleTarget(user) {
   if (!user) return "/login";
@@ -22,6 +25,10 @@ export default function App() {
   const [path, setPath] = useState(() => normalizePath(window.location.pathname));
   const [activeSection, setActiveSection] = useState("dashboard");
   const [bootstrapping, setBootstrapping] = useState(true);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = "light";
+  }, []);
 
   const navigate = useCallback((nextPath, replace = false) => {
     const normalized = normalizePath(nextPath);
@@ -51,6 +58,9 @@ export default function App() {
         const currentUser = await fetchCurrentUser();
         if (!active) return;
         setUser(currentUser);
+        if (currentUser.role !== "admin") {
+          setActiveSection("pos");
+        }
         const roleTarget = getRoleTarget(currentUser);
         const requested = normalizePath(window.location.pathname);
         if (
@@ -112,27 +122,16 @@ export default function App() {
 
         <section className="auth-card" aria-label="Authentication Portal">
           <div className="brand-row">
-            <div className="brand-mark" aria-hidden="true">
-              <svg
-                viewBox="0 0 24 24"
-                width="20"
-                height="20"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              </svg>
+            <div className="brand-mark">
+              <img src={logoImg} alt="Hotdog ni BESH" className="brand-logo" />
             </div>
-            <span className="brand-name">ProjectAlpha POS</span>
+            <span className="brand-name">Hotdog ni Besh</span>
           </div>
 
           <LoginForm
             onSuccess={({ user: nextUser, redirect_to: redirectTo }) => {
               setUser(nextUser);
-              setActiveSection("dashboard");
+              setActiveSection(nextUser?.role === "admin" ? "dashboard" : "pos");
               navigate(redirectTo || getRoleTarget(nextUser));
             }}
           />
@@ -152,14 +151,20 @@ export default function App() {
         navigate("/login", true);
       }}
     >
-      {activeSection === "transactions" ? (
+      {activeSection === "pos" ? (
+        <POSPage />
+      ) : activeSection === "transactions" ? (
         <TransactionsView />
-      ) : activeSection === "products" ? (
-        <ProductsView />
-      ) : activeSection === "users" && user.role === "admin" ? (
-        <UserManagementPanel user={user} />
-      ) : (
+      ) : activeSection === "products" && user.role === "admin" ? (
+        <ProductsView user={user} />
+      ) : activeSection === "settings" && user.role === "admin" ? (
+        <SettingsPage user={user} />
+      ) : activeSection === "sales-reports" && user.role === "admin" ? (
+        <SalesReportsPage />
+      ) : user.role === "admin" ? (
         <DashboardPage />
+      ) : (
+        <POSPage />
       )}
     </MainLayout>
   );

@@ -1,5 +1,7 @@
 """Models for POS products, transactions, and line items."""
 
+from decimal import Decimal
+
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
@@ -25,16 +27,37 @@ class Product(models.Model):
         return f"{self.name} ({self.sku})"
 
 
+class ProductVariant(models.Model):
+    """Flavor, size, or option variant under a product with its own price."""
+
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.CASCADE,
+        related_name="variants",
+    )
+    name = models.CharField(max_length=120)
+    price = models.DecimalField(max_digits=10, decimal_places=2)
+    sort_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ("sort_order", "id")
+
+    def __str__(self):
+        return f"{self.product.name} - {self.name} ({self.price})"
+
+
 class Transaction(models.Model):
     """Completed or refunded POS checkout transaction."""
 
     PAYMENT_CASH = "cash"
     PAYMENT_CARD = "card"
     PAYMENT_EWALLET = "ewallet"
+    PAYMENT_QR = "qr"
     PAYMENT_CHOICES = (
         (PAYMENT_CASH, "Cash"),
         (PAYMENT_CARD, "Card"),
         (PAYMENT_EWALLET, "E-Wallet"),
+        (PAYMENT_QR, "QR Payment"),
     )
 
     STATUS_COMPLETED = "completed"
@@ -53,6 +76,7 @@ class Transaction(models.Model):
         related_name="sales_transactions",
     )
     cashier_name = models.CharField(max_length=80, blank=True, default="")
+    customer_name = models.CharField(max_length=120, blank=True, default="")
     payment_method = models.CharField(
         max_length=20,
         choices=PAYMENT_CHOICES,
@@ -64,6 +88,12 @@ class Transaction(models.Model):
         default=STATUS_COMPLETED,
     )
     total_amount = models.DecimalField(max_digits=12, decimal_places=2)
+    amount_tendered = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True
+    )
+    change_amount = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal("0.00")
+    )
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
 
     class Meta:
@@ -86,6 +116,7 @@ class TransactionItem(models.Model):
         on_delete=models.PROTECT,
         related_name="transaction_items",
     )
+    variant_name = models.CharField(max_length=120, blank=True, default="")
     quantity = models.PositiveIntegerField(default=1)
     unit_price = models.DecimalField(max_digits=10, decimal_places=2)
     line_total = models.DecimalField(max_digits=12, decimal_places=2)

@@ -18,7 +18,7 @@ export default function LoginForm({ onSuccess }) {
     const trimmed = username.trim();
     const nextErrors = {};
     if (!trimmed) {
-      nextErrors.username = "Enter your username or email address.";
+      nextErrors.username = "Enter your username.";
     }
     if (!password) {
       nextErrors.password = "Enter your password.";
@@ -50,13 +50,7 @@ export default function LoginForm({ onSuccess }) {
   return (
     <form className="auth-form" onSubmit={handleSubmit} noValidate>
       <div className="form-header">
-        <span className="role-badge role-badge-cashier">
-          POS &amp; Operations Portal
-        </span>
         <h1>Sign in</h1>
-        <p>
-          Enter your credentials to verify your account and open your workspace.
-        </p>
       </div>
 
       {error && (
@@ -67,14 +61,14 @@ export default function LoginForm({ onSuccess }) {
 
       <div className="field">
         <label htmlFor="login-username" className="field-label">
-          Username or email
+          Username
         </label>
         <input
           id="login-username"
           type="text"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
-          placeholder="username or email@example.com"
+          placeholder="Enter your username"
           autoComplete="username"
           disabled={submitting}
           className={`input ${fieldErrors.username ? "has-error" : ""}`}
@@ -107,13 +101,8 @@ export default function LoginForm({ onSuccess }) {
 
       <button type="submit" className="btn btn-primary" disabled={submitting}>
         {submitting ? <span className="spinner" aria-hidden="true" /> : null}
-        {submitting ? "Verifying credentials..." : "Sign in"}
+        {submitting ? "Signing in..." : "Sign in"}
       </button>
-
-      <p className="security-note">
-        Cashier accounts redirect to the Cashier Terminal; staff accounts
-        redirect to the Admin Console.
-      </p>
     </form>
   );
 }

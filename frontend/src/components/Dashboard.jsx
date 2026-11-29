@@ -26,7 +26,6 @@ export default function UserManagementPanel({ user }) {
   const [newFirstName, setNewFirstName] = useState("");
   const [newLastName, setNewLastName] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [newIsStaff, setNewIsStaff] = useState(false);
   const [createErrors, setCreateErrors] = useState({});
 
   const loadDirectory = useCallback(async () => {
@@ -93,20 +92,17 @@ export default function UserManagementPanel({ user }) {
         password: newPassword,
         firstName: newFirstName.trim(),
         lastName: newLastName.trim(),
-        isStaff: newIsStaff,
+        isStaff: false,
       });
       setNewUsername("");
       setNewEmail("");
       setNewFirstName("");
       setNewLastName("");
       setNewPassword("");
-      setNewIsStaff(false);
       setShowCreate(false);
       setNotice({
         type: "info",
-        text: newIsStaff
-          ? "New administrator account created."
-          : "New cashier account created.",
+        text: "New cashier account created.",
       });
       await loadDirectory();
     } catch (err) {
@@ -121,14 +117,17 @@ export default function UserManagementPanel({ user }) {
     }
   }
 
+  const cashierUsers = users.filter((item) => !item.is_superuser && !item.is_staff);
+  const activeCashiers = cashierUsers.filter((item) => item.is_active).length;
+
   return (
     <div className="dashboard-page">
       <div className="panel">
         <div className="panel-header">
           <div>
-            <h2>Users &amp; Roles</h2>
+            <h2>Cashier Accounts</h2>
             <p className="muted">
-              Create cashier or administrator accounts and manage access
+              Create cashier accounts and manage access
             </p>
           </div>
           <div className="topbar-actions">
@@ -137,7 +136,7 @@ export default function UserManagementPanel({ user }) {
               className="btn btn-primary btn-sm"
               onClick={() => setShowCreate((prev) => !prev)}
             >
-              {showCreate ? "Close form" : "+ New cashier / admin"}
+              {showCreate ? "Close form" : "+ New cashier"}
             </button>
             <button
               type="button"
@@ -152,16 +151,12 @@ export default function UserManagementPanel({ user }) {
 
         <div className="stats-grid">
           <div className="stat-card">
-            <span className="stat-label">Total Accounts</span>
-            <strong className="stat-value">{stats.total}</strong>
+            <span className="stat-label">Total Cashiers</span>
+            <strong className="stat-value">{cashierUsers.length}</strong>
           </div>
           <div className="stat-card">
-            <span className="stat-label">Cashiers</span>
-            <strong className="stat-value">{stats.cashiers}</strong>
-          </div>
-          <div className="stat-card">
-            <span className="stat-label">Administrators</span>
-            <strong className="stat-value">{stats.admins}</strong>
+            <span className="stat-label">Active Cashiers</span>
+            <strong className="stat-value stat-value-success">{activeCashiers}</strong>
           </div>
         </div>
 
@@ -178,7 +173,7 @@ export default function UserManagementPanel({ user }) {
 
         {showCreate && (
           <form className="create-panel" onSubmit={handleCreateUser} noValidate>
-            <h3>Create Cashier or Admin Account</h3>
+            <h3>Create Cashier Account</h3>
             <div className="two-col">
               <div className="field">
                 <label htmlFor="admin-new-username" className="field-label">
@@ -252,25 +247,56 @@ export default function UserManagementPanel({ user }) {
               error={createErrors.password}
             />
 
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={newIsStaff}
-                onChange={(e) => setNewIsStaff(e.target.checked)}
-                disabled={creating}
-              />
-              <span>
-                Grant administrator (staff) access (leave unchecked for Cashier)
-              </span>
-            </label>
-
             <button type="submit" className="btn btn-primary" disabled={creating}>
               {creating ? "Creating..." : "Create account"}
             </button>
           </form>
         )}
 
-        <div className="table-wrap">
+        <div className="mobile-txn-list">
+          {loading ? (
+            <p className="muted">Loading accounts...</p>
+          ) : cashierUsers.length === 0 ? (
+            <p className="muted">No cashier accounts found.</p>
+          ) : (
+            cashierUsers.map((item) => {
+              const isSelf = item.id === user?.id;
+              const isBusy = busyId === item.id;
+              return (
+                <div key={item.id} className="mobile-txn-card">
+                  <div className="mobile-txn-top">
+                    <strong>@{item.username}</strong>
+                    <span
+                      className={`tag ${
+                        item.is_active ? "tag-active" : "tag-warning"
+                      }`}
+                    >
+                      {item.is_active ? "Active" : "Disabled"}
+                    </span>
+                  </div>
+                  <div className="mobile-txn-bottom">
+                    <span className="muted">
+                      {item.email || "—"} · Joined{" "}
+                      {item.date_joined
+                        ? new Date(item.date_joined).toLocaleDateString()
+                        : "—"}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-mini"
+                      disabled={isSelf || isBusy}
+                      onClick={() => handleToggle(item, "is_active")}
+                    >
+                      {item.is_active ? "Disable" : "Activate"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="table-wrap desktop-table-only">
           <table className="users-table">
             <thead>
               <tr>
@@ -288,14 +314,14 @@ export default function UserManagementPanel({ user }) {
                     Loading accounts...
                   </td>
                 </tr>
-              ) : users.length === 0 ? (
+              ) : cashierUsers.length === 0 ? (
                 <tr>
                   <td colSpan="5" className="table-empty">
-                    No accounts found.
+                    No cashier accounts found.
                   </td>
                 </tr>
               ) : (
-                users.map((item) => {
+                cashierUsers.map((item) => {
                   const isSelf = item.id === user?.id;
                   const isBusy = busyId === item.id;
                   return (
@@ -307,24 +333,12 @@ export default function UserManagementPanel({ user }) {
                         </div>
                       </td>
                       <td>
-                        <span
-                          className={`tag ${
-                            item.is_superuser || item.is_staff
-                              ? "tag-admin"
-                              : "tag-cashier"
-                          }`}
-                        >
-                          {item.is_superuser
-                            ? "Superuser"
-                            : item.is_staff
-                              ? "Admin"
-                              : "Cashier"}
-                        </span>
+                        <span className="tag tag-cashier">Cashier</span>
                       </td>
                       <td>
                         <span
                           className={`tag ${
-                            item.is_active ? "tag-active" : "tag-disabled"
+                            item.is_active ? "tag-active" : "tag-warning"
                           }`}
                         >
                           {item.is_active ? "Active" : "Disabled"}
@@ -337,14 +351,6 @@ export default function UserManagementPanel({ user }) {
                       </td>
                       <td>
                         <div className="row-actions">
-                          <button
-                            type="button"
-                            className="btn-mini"
-                            disabled={isSelf || isBusy}
-                            onClick={() => handleToggle(item, "is_staff")}
-                          >
-                            {item.is_staff ? "Set Cashier" : "Make Admin"}
-                          </button>
                           <button
                             type="button"
                             className="btn-mini"

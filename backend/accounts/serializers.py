@@ -158,6 +158,44 @@ class AdminUpdateUserSerializer(serializers.ModelSerializer):
         return attrs
 
 
+class ChangePasswordSerializer(serializers.Serializer):
+    """Validate and apply a password change for the authenticated user."""
+
+    current_password = serializers.CharField(write_only=True, required=True)
+    new_password = serializers.CharField(write_only=True, required=True)
+    confirm_password = serializers.CharField(write_only=True, required=True)
+
+    def validate_current_password(self, value):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if not user or not user.check_password(value):
+            raise serializers.ValidationError("Current password is incorrect.")
+        return value
+
+    def validate_new_password(self, value):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        validate_password(value, user=user)
+        return value
+
+    def validate(self, attrs):
+        if attrs["new_password"] != attrs["confirm_password"]:
+            raise serializers.ValidationError(
+                {"confirm_password": "New passwords do not match."}
+            )
+        if attrs["current_password"] == attrs["new_password"]:
+            raise serializers.ValidationError(
+                {"new_password": "New password must be different from your current password."}
+            )
+        return attrs
+
+    def save(self, **kwargs):
+        user = self.context["request"].user
+        user.set_password(self.validated_data["new_password"])
+        user.save(update_fields=["password"])
+        return user
+
+
 def blacklist_refresh_token(raw_token):
     """Blacklist a refresh token if valid; raise ValidationError if invalid."""
     try:

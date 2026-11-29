@@ -2,6 +2,7 @@
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -151,3 +152,70 @@ class AuthEndpointsTests(APITestCase):
 
         after_logout_me = self.client.get(self.me_url)
         self.assertEqual(after_logout_me.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_seed_default_users_command_enables_admin_and_cashier_login(self):
+        call_command("seed_default_users")
+
+        admin_res = self.client.post(
+            self.login_url,
+            {"username": "admin", "password": "admin"},
+            format="json",
+        )
+        self.assertEqual(admin_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(admin_res.data["role"], "admin")
+        self.assertEqual(admin_res.data["redirect_to"], "/admin")
+
+        cashier_res = self.client.post(
+            self.login_url,
+            {"username": "cashier", "password": "cashier"},
+            format="json",
+        )
+        self.assertEqual(cashier_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(cashier_res.data["role"], "cashier")
+        self.assertEqual(cashier_res.data["redirect_to"], "/cashier")
+
+    def test_admin_can_change_own_password(self):
+        self.client.post(
+            self.login_url,
+            {"username": "admin_alice", "password": self.password},
+            format="json",
+        )
+        bad_res = self.client.post(
+            reverse("auth-change-password"),
+            {
+                "current_password": "WrongPassword!",
+                "new_password": "NewStrongPassword456!",
+                "confirm_password": "NewStrongPassword456!",
+            },
+            format="json",
+        )
+        self.assertEqual(bad_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        mismatch_res = self.client.post(
+            reverse("auth-change-password"),
+            {
+                "current_password": self.password,
+                "new_password": "NewStrongPassword456!",
+                "confirm_password": "DifferentPassword456!",
+            },
+            format="json",
+        )
+        self.assertEqual(mismatch_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        ok_res = self.client.post(
+            reverse("auth-change-password"),
+            {
+                "current_password": self.password,
+                "new_password": "NewStrongPassword456!",
+                "confirm_password": "NewStrongPassword456!",
+            },
+            format="json",
+        )
+        self.assertEqual(ok_res.status_code, status.HTTP_200_OK)
+
+        login_res = self.client.post(
+            self.login_url,
+            {"username": "admin_alice", "password": "NewStrongPassword456!"},
+            format="json",
+        )
+        self.assertEqual(login_res.status_code, status.HTTP_200_OK)
