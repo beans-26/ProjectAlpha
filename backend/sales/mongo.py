@@ -59,16 +59,18 @@ def sync_user(user) -> bool:
             return False
         role = "admin" if (getattr(user, "is_staff", False) or getattr(user, "is_superuser", False) or getattr(user, "role", "") == "admin") else "cashier"
         full_name = user.get_full_name().strip() or user.username
-        db["users"].replace_one(
-            {"_id": user.id},
+        db["users"].update_one(
+            {"username": user.username},
             {
-                "_id": user.id,
-                "username": user.username,
-                "full_name": full_name,
-                "role": role,
-                "is_active": bool(user.is_active),
-                "password_hash": user.password,
-                "date_joined": user.date_joined,
+                "$set": {
+                    "username": user.username,
+                    "full_name": full_name,
+                    "role": role,
+                    "is_active": bool(user.is_active),
+                    "password_hash": user.password,
+                    "date_joined": user.date_joined,
+                },
+                "$setOnInsert": {"_id": user.id},
             },
             upsert=True,
         )
@@ -95,19 +97,21 @@ def sync_product(product: Product) -> bool:
             }
             for v in product.variants.all()
         ]
-        db["products"].replace_one(
-            {"_id": product.id},
+        db["products"].update_one(
+            {"sku": product.sku},
             {
-                "_id": product.id,
-                "name": product.name,
-                "sku": product.sku,
-                "category": product.category,
-                "description": product.description,
-                "price": float(product.price),
-                "is_available": bool(product.is_available),
-                "is_active": bool(product.is_active),
-                "image": product.image.name if product.image else "",
-                "variants": variants,
+                "$set": {
+                    "name": product.name,
+                    "sku": product.sku,
+                    "category": product.category,
+                    "description": product.description,
+                    "price": float(product.price),
+                    "is_available": bool(product.is_available),
+                    "is_active": bool(product.is_active),
+                    "image": product.image.name if product.image else "",
+                    "variants": variants,
+                },
+                "$setOnInsert": {"_id": product.id},
             },
             upsert=True,
         )
@@ -155,21 +159,23 @@ def sync_transaction(txn: Transaction) -> bool:
             }
             for item in txn.items.select_related("product").all()
         ]
-        db["transactions"].replace_one(
-            {"_id": txn.id},
+        db["transactions"].update_one(
+            {"reference": txn.reference},
             {
-                "_id": txn.id,
-                "reference": txn.reference,
-                "cashier_id": txn.cashier_id,
-                "cashier_name": cashier_display or "POS Register",
-                "customer_name": txn.customer_name,
-                "payment_method": txn.payment_method,
-                "status": txn.status,
-                "total_amount": float(txn.total_amount),
-                "amount_tendered": float(txn.amount_tendered) if txn.amount_tendered is not None else None,
-                "change_amount": float(txn.change_amount),
-                "created_at": txn.created_at,
-                "items": items,
+                "$set": {
+                    "reference": txn.reference,
+                    "cashier_id": txn.cashier_id,
+                    "cashier_name": cashier_display or "POS Register",
+                    "customer_name": txn.customer_name,
+                    "payment_method": txn.payment_method,
+                    "status": txn.status,
+                    "total_amount": float(txn.total_amount),
+                    "amount_tendered": float(txn.amount_tendered) if txn.amount_tendered is not None else None,
+                    "change_amount": float(txn.change_amount),
+                    "created_at": txn.created_at,
+                    "items": items,
+                },
+                "$setOnInsert": {"_id": txn.id},
             },
             upsert=True,
         )
