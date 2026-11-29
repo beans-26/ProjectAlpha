@@ -86,10 +86,13 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
+_IS_VERCEL = bool(os.environ.get("VERCEL"))
+_SQLITE_PATH = Path("/tmp/db.sqlite3") if _IS_VERCEL else (BASE_DIR / "db.sqlite3")
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+        "NAME": _SQLITE_PATH,
     }
 }
 

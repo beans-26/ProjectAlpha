@@ -4,13 +4,15 @@ import logging
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from pymongo import MongoClient
 
-from .models import Product, Transaction
+from .models import Product, ProductVariant, Transaction, TransactionItem
 
 logger = logging.getLogger(__name__)
 
 _client = None
+_restoring = False
 
 
 def is_mongo_configured() -> bool:
@@ -44,7 +46,7 @@ def ping_mongo() -> bool:
 
 
 def _auto_sync_enabled() -> bool:
-    return is_mongo_configured() and not getattr(settings, "TESTING", False)
+    return not _restoring and is_mongo_configured() and not getattr(settings, "TESTING", False)
 
 
 def sync_user(user) -> bool:
@@ -65,6 +67,7 @@ def sync_user(user) -> bool:
                 "full_name": full_name,
                 "role": role,
                 "is_active": bool(user.is_active),
+                "password_hash": user.password,
                 "date_joined": user.date_joined,
             },
             upsert=True,
@@ -211,3 +214,126 @@ def sync_all_to_mongo() -> dict:
         "products": products_count,
         "transactions": transactions_count,
     }
+
+
+def restore_from_mongo() -> dict:
+    """Restore users, products, and transactions from MongoDB Atlas into local SQLite."""
+    global _restoring
+    if not is_mongo_configured():
+        return {"users": 0, "products": 0, "transactions": 0}
+
+    db = get_mongo_db()
+    if db is None:
+        return {"users": 0, "products": 0, "transactions": 0}
+
+    _restoring = True
+    try:
+        from decimal import Decimal
+
+        User = get_user_model()
+        users_count = 0
+        for doc in db["users"].find():
+            username = doc.get("username")
+            if not username:
+                continue
+            is_admin = doc.get("role") == "admin"
+            user, _ = User.objects.update_or_create(
+                username=username,
+                defaults={
+                    "first_name": (doc.get("full_name") or "").split(" ")[0],
+                    "is_staff": is_admin,
+                    "is_superuser": is_admin,
+                    "is_active": doc.get("is_active", True),
+                },
+            )
+            if doc.get("password_hash"):
+                user.password = doc["password_hash"]
+                user.save(update_fields=["password"])
+            users_count += 1
+
+        products_count = 0
+        product_map = {}
+        for doc in db["products"].find():
+            sku = doc.get("sku")
+            if not sku:
+                continue
+            product, _ = Product.objects.update_or_create(
+                sku=sku,
+                defaults={
+                    "name": doc.get("name", sku),
+                    "category": doc.get("category", "General"),
+                    "description": doc.get("description", ""),
+                    "price": Decimal(str(doc.get("price", 0))),
+                    "stock": int(doc.get("stock", 0)),
+                    "is_available": doc.get("is_available", True),
+                    "is_active": doc.get("is_active", True),
+                },
+            )
+            product_map[doc["_id"]] = product
+            variants = doc.get("variants") or []
+            if variants:
+                product.variants.all().delete()
+                for v in variants:
+                    ProductVariant.objects.create(
+                        product=product,
+                        name=v.get("name", ""),
+                        price=Decimal(str(v.get("price", 0))),
+                        sort_order=int(v.get("sort_order", 0)),
+                    )
+            products_count += 1
+
+        transactions_count = 0
+        for doc in db["transactions"].find():
+            ref = doc.get("reference")
+            if not ref:
+                continue
+            cashier = None
+            if doc.get("cashier_name"):
+                cashier = User.objects.filter(username=doc["cashier_name"]).first()
+            created_at = doc.get("created_at") or timezone.now()
+            txn, created = Transaction.objects.update_or_create(
+                reference=ref,
+                defaults={
+                    "cashier": cashier,
+                    "cashier_name": doc.get("cashier_name", ""),
+                    "customer_name": doc.get("customer_name", ""),
+                    "payment_method": doc.get("payment_method", Transaction.PAYMENT_CASH),
+                    "status": doc.get("status", Transaction.STATUS_COMPLETED),
+                    "total_amount": Decimal(str(doc.get("total_amount", 0))),
+                    "amount_tendered": (
+                        Decimal(str(doc["amount_tendered"]))
+                        if doc.get("amount_tendered") is not None
+                        else None
+                    ),
+                    "change_amount": Decimal(str(doc.get("change_amount", 0))),
+                    "created_at": created_at,
+                },
+            )
+            if created or txn.items.count() == 0:
+                txn.items.all().delete()
+                for item in doc.get("items") or []:
+                    prod = product_map.get(item.get("product_id"))
+                    if prod is None and item.get("sku"):
+                        prod = Product.objects.filter(sku=item["sku"]).first()
+                    if prod is None:
+                        continue
+                    TransactionItem.objects.create(
+                        transaction=txn,
+                        product=prod,
+                        variant_name=item.get("variant_name", ""),
+                        quantity=int(item.get("quantity", 1)),
+                        unit_price=Decimal(str(item.get("unit_price", 0))),
+                        line_total=Decimal(str(item.get("line_total", 0))),
+                    )
+            transactions_count += 1
+
+        return {
+            "users": users_count,
+            "products": products_count,
+            "transactions": transactions_count,
+        }
+    except Exception:
+        logger.exception("Failed to restore data from MongoDB Atlas")
+        return {"users": 0, "products": 0, "transactions": 0}
+    finally:
+        _restoring = False
