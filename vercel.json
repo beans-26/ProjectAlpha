@@ -20,6 +20,10 @@
       "destination": { "service": "backend" }
     },
     {
+      "source": "/((?!api/|media/|assets/|.*\\..*).*)",
+      "destination": "/index.html"
+    },
+    {
       "source": "/(.*)",
       "destination": { "service": "frontend" }
     }

@@ -67,6 +67,15 @@ class Transaction(models.Model):
         (STATUS_REFUNDED, "Refunded"),
     )
 
+    QUEUE_PREPARING = "preparing"
+    QUEUE_READY = "ready"
+    QUEUE_SERVED = "served"
+    QUEUE_CHOICES = (
+        (QUEUE_PREPARING, "Preparing"),
+        (QUEUE_READY, "Ready to Serve"),
+        (QUEUE_SERVED, "Served"),
+    )
+
     reference = models.CharField(max_length=32, unique=True)
     cashier = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -86,6 +95,12 @@ class Transaction(models.Model):
         max_length=20,
         choices=STATUS_CHOICES,
         default=STATUS_COMPLETED,
+    )
+    queue_status = models.CharField(
+        max_length=20,
+        choices=QUEUE_CHOICES,
+        default=QUEUE_PREPARING,
+        db_index=True,
     )
     total_amount = models.DecimalField(max_digits=12, decimal_places=2)
     amount_tendered = models.DecimalField(

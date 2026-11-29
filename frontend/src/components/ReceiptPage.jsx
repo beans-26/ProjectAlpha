@@ -15,7 +15,9 @@ function formatPaymentLabel(receipt) {
 export default function ReceiptPage({
   receipt,
   onNewOrder,
+  onCheckQueue,
   actionLabel = "New Order",
+  queueLabel = "Check Queue",
   title = "Payment Confirmed",
 }) {
   if (!receipt) return null;
@@ -112,11 +114,18 @@ export default function ReceiptPage({
           )}
         </div>
 
-        {onNewOrder && (
+        {(onNewOrder || onCheckQueue) && (
           <div className="receipt-actions no-print">
-            <button type="button" className="btn btn-primary" onClick={onNewOrder}>
-              {actionLabel}
-            </button>
+            {onCheckQueue && (
+              <button type="button" className="btn btn-secondary" onClick={onCheckQueue}>
+                {queueLabel}
+              </button>
+            )}
+            {onNewOrder && (
+              <button type="button" className="btn btn-primary" onClick={onNewOrder}>
+                {actionLabel}
+              </button>
+            )}
           </div>
         )}
       </section>

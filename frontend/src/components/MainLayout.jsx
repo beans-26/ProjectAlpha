@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import logoImg from "../assets/logo.jpg";
-import { logoutUser } from "../api/auth.js";
+import { fetchOrderQueue, logoutUser } from "../api/auth.js";
 
 function getInitials(user) {
   const full = `${user?.first_name || ""} ${user?.last_name || ""}`.trim();
@@ -28,6 +28,12 @@ const NAV_ICONS = {
       <circle cx="9" cy="21" r="1" />
       <circle cx="20" cy="21" r="1" />
       <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
+    </svg>
+  ),
+  queue: (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="9" />
+      <polyline points="12 7 12 12 15 14" />
     </svg>
   ),
   transactions: (
@@ -72,6 +78,57 @@ export default function MainLayout({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [queueBadgeCount, setQueueBadgeCount] = useState(0);
+
+  const refreshQueueCount = useCallback(async () => {
+    try {
+      const data = await fetchOrderQueue({ status: "active" });
+      const counts = data?.counts || {};
+      setQueueBadgeCount((counts.preparing || 0) + (counts.ready || 0));
+    } catch {
+      // Ignore transient polling errors in sidebar badge
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshQueueCount();
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        refreshQueueCount();
+      }
+    }, 10000);
+    return () => clearInterval(intervalId);
+  }, [refreshQueueCount]);
+
+  useEffect(() => {
+    function handleQueueNotification(event) {
+      const { type, order } = event.detail || {};
+      if (!order) return;
+      const id = `${order.id}-${Date.now()}`;
+      const customer = order.customer_name || "Customer";
+      const message = `Order ${order.reference} for ${customer} has been Served!`;
+      setNotifications((prev) => [...prev, { id, type, message }]);
+      setTimeout(() => {
+        setNotifications((prev) => prev.filter((item) => item.id !== id));
+      }, 6000);
+      refreshQueueCount();
+    }
+
+    function handleQueueCounts(event) {
+      const counts = event.detail || {};
+      setQueueBadgeCount((counts.preparing || 0) + (counts.ready || 0));
+    }
+
+    window.addEventListener("order-queue-notify", handleQueueNotification);
+    window.addEventListener("order-queue-updated", refreshQueueCount);
+    window.addEventListener("order-queue-counts", handleQueueCounts);
+    return () => {
+      window.removeEventListener("order-queue-notify", handleQueueNotification);
+      window.removeEventListener("order-queue-updated", refreshQueueCount);
+      window.removeEventListener("order-queue-counts", handleQueueCounts);
+    };
+  }, [refreshQueueCount]);
 
   useEffect(() => {
     if (!confirmLogoutOpen) return undefined;
@@ -95,6 +152,7 @@ export default function MainLayout({
       ? [{ id: "dashboard", label: "Dashboard", icon: NAV_ICONS.dashboard }]
       : []),
     { id: "pos", label: "Orders", icon: NAV_ICONS.pos },
+    { id: "queue", label: "Order Queue", icon: NAV_ICONS.queue },
     { id: "transactions", label: "Transactions", icon: NAV_ICONS.transactions },
     ...(isAdmin
       ? [
@@ -154,6 +212,11 @@ export default function MainLayout({
                 {item.icon}
               </span>
               <span>{item.label}</span>
+              {item.id === "queue" && queueBadgeCount > 0 && (
+                <span className="nav-badge" aria-label={`${queueBadgeCount} pending orders`}>
+                  {queueBadgeCount}
+                </span>
+              )}
             </button>
           ))}
         </nav>
@@ -218,6 +281,30 @@ export default function MainLayout({
 
         <main className="main-content">{children}</main>
       </div>
+
+      {notifications.length > 0 && (
+        <div className="queue-toast-stack" role="status" aria-live="polite">
+          {notifications.map((note) => (
+            <div
+              key={note.id}
+              className={`queue-toast ${note.type === "ready" ? "is-ready" : "is-served"}`}
+            >
+              <span className="queue-toast-dot" aria-hidden="true" />
+              <span className="queue-toast-text">{note.message}</span>
+              <button
+                type="button"
+                className="queue-toast-close"
+                onClick={() =>
+                  setNotifications((prev) => prev.filter((item) => item.id !== note.id))
+                }
+                aria-label="Dismiss notification"
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {confirmLogoutOpen && (
         <div

@@ -5,6 +5,8 @@ from django.urls import path
 from .views import (
     CheckoutView,
     DashboardSummaryView,
+    OrderQueueListView,
+    OrderQueueStatusView,
     ProductAnalyticsView,
     ProductDetailView,
     ProductListCreateView,
@@ -22,6 +24,8 @@ urlpatterns = [
     path("reports/", SalesReportView.as_view(), name="sales-reports"),
     path("reports/export/", SalesReportExportView.as_view(), name="sales-reports-export"),
     path("checkout/", CheckoutView.as_view(), name="sales-checkout"),
+    path("queue/", OrderQueueListView.as_view(), name="sales-queue"),
+    path("queue/<int:transaction_id>/", OrderQueueStatusView.as_view(), name="sales-queue-detail"),
     path("transactions/", TransactionListView.as_view(), name="sales-transactions"),
     path("transactions/<int:transaction_id>/", TransactionDetailView.as_view(), name="sales-transaction-detail"),
 ]

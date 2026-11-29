@@ -434,3 +434,42 @@ class POSCheckoutTests(APITestCase):
         self.assertEqual(detail_res.data["cashier_info"]["username"], "cashier_pos")
         self.assertEqual(detail_res.data["cashier_info"]["email"], "pos@test.local")
         self.assertEqual(detail_res.data["payment_method"], "qr")
+
+    def test_order_queue_lifecycle(self):
+        self._login()
+        res = self.client.post(
+            self.checkout_url,
+            {
+                "customer_name": "Maria",
+                "items": [{"product_id": self.p1.id, "quantity": 1}],
+                "payment_method": "cash",
+                "amount_tendered": "10.00",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res.data["queue_status"], Transaction.QUEUE_PREPARING)
+        txn_id = res.data["id"]
+
+        queue_url = reverse("sales-queue")
+        queue_res = self.client.get(queue_url)
+        self.assertEqual(queue_res.status_code, status.HTTP_200_OK)
+        before_served = queue_res.data["counts"]["served_today"]
+        self.assertEqual(queue_res.data["counts"]["preparing"], 1)
+        self.assertEqual(queue_res.data["counts"]["ready"], 0)
+        self.assertEqual(len(queue_res.data["orders"]), 1)
+        self.assertEqual(queue_res.data["orders"][0]["customer_name"], "Maria")
+
+        status_url = reverse("sales-queue-detail", args=[txn_id])
+        ready_res = self.client.patch(status_url, {"queue_status": "ready"}, format="json")
+        self.assertEqual(ready_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(ready_res.data["queue_status"], Transaction.QUEUE_READY)
+
+        served_res = self.client.patch(status_url, {"queue_status": "served"}, format="json")
+        self.assertEqual(served_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(served_res.data["queue_status"], Transaction.QUEUE_SERVED)
+
+        after_res = self.client.get(queue_url)
+        self.assertEqual(after_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(after_res.data["orders"]), 0)
+        self.assertEqual(after_res.data["counts"]["served_today"], before_served + 1)

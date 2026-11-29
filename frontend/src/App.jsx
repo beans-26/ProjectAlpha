@@ -5,6 +5,7 @@ import { ProductsView, TransactionsView } from "./components/CatalogViews.jsx";
 import DashboardPage from "./components/DashboardPage.jsx";
 import LoginForm from "./components/LoginForm.jsx";
 import MainLayout from "./components/MainLayout.jsx";
+import OrderQueuePage from "./components/OrderQueuePage.jsx";
 import POSPage from "./components/POSPage.jsx";
 import SalesReportsPage from "./components/SalesReportsPage.jsx";
 import SettingsPage from "./components/SettingsPage.jsx";
@@ -90,7 +91,7 @@ export default function App() {
         setUser(currentUser);
         const restoredSection = extractSection(getCurrentRoute());
         if (currentUser.role !== "admin") {
-          setActiveSection(restoredSection && ["pos", "transactions"].includes(restoredSection) ? restoredSection : "pos");
+          setActiveSection(restoredSection && ["pos", "queue", "transactions"].includes(restoredSection) ? restoredSection : "pos");
         } else if (restoredSection) {
           setActiveSection(restoredSection);
         }
@@ -191,7 +192,15 @@ export default function App() {
       }}
     >
       {activeSection === "pos" ? (
-        <POSPage />
+        <POSPage
+          onCheckQueue={() => {
+            const base = user?.role === "admin" ? "/admin" : "/cashier";
+            setActiveSection("queue");
+            navigate(`${base}/queue`);
+          }}
+        />
+      ) : activeSection === "queue" ? (
+        <OrderQueuePage />
       ) : activeSection === "transactions" ? (
         <TransactionsView />
       ) : activeSection === "products" && user.role === "admin" ? (
@@ -203,7 +212,12 @@ export default function App() {
       ) : user.role === "admin" ? (
         <DashboardPage />
       ) : (
-        <POSPage />
+        <POSPage
+          onCheckQueue={() => {
+            setActiveSection("queue");
+            navigate("/cashier/queue");
+          }}
+        />
       )}
     </MainLayout>
   );

@@ -17,7 +17,11 @@ from rest_framework.views import APIView
 from .exports import build_sales_report_pdf, build_sales_report_xlsx
 
 from .models import Product, Transaction, TransactionItem
-from .mongo import refresh_products_from_mongo, sync_transaction_by_id
+from .mongo import (
+    refresh_products_from_mongo,
+    refresh_transactions_from_mongo,
+    sync_transaction_by_id,
+)
 from .serializers import (
     CheckoutSerializer,
     ProductCreateUpdateSerializer,
@@ -388,6 +392,91 @@ class TransactionDetailView(APIView):
             ),
             pk=transaction_id,
         )
+        return Response(ReceiptSerializer(txn).data, status=status.HTTP_200_OK)
+
+
+class OrderQueueListView(APIView):
+    """
+    GET — List POS orders in the kitchen/serving queue.
+    Optional ?status=active (default: preparing + ready), preparing, ready, or served.
+    """
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def get(self, request):
+        refresh_transactions_from_mongo()
+
+        base_qs = (
+            Transaction.objects.select_related("cashier")
+            .prefetch_related("items__product")
+            .filter(status=Transaction.STATUS_COMPLETED)
+        )
+
+        today = timezone.localdate()
+        preparing_count = base_qs.filter(queue_status=Transaction.QUEUE_PREPARING).count()
+        ready_count = base_qs.filter(queue_status=Transaction.QUEUE_READY).count()
+        served_today_count = base_qs.filter(
+            queue_status=Transaction.QUEUE_SERVED,
+            created_at__date=today,
+        ).count()
+
+        queue_filter = request.query_params.get("status", "active").strip().lower()
+        if queue_filter == Transaction.QUEUE_PREPARING:
+            qs = base_qs.filter(queue_status=Transaction.QUEUE_PREPARING).order_by("created_at", "id")
+        elif queue_filter == Transaction.QUEUE_READY:
+            qs = base_qs.filter(queue_status=Transaction.QUEUE_READY).order_by("created_at", "id")
+        elif queue_filter == Transaction.QUEUE_SERVED:
+            qs = base_qs.filter(
+                queue_status=Transaction.QUEUE_SERVED,
+                created_at__date=today,
+            ).order_by("-created_at", "-id")
+        else:
+            qs = base_qs.filter(
+                queue_status__in=[Transaction.QUEUE_PREPARING, Transaction.QUEUE_READY]
+            ).order_by("created_at", "id")
+
+        return Response(
+            {
+                "counts": {
+                    "preparing": preparing_count,
+                    "ready": ready_count,
+                    "served_today": served_today_count,
+                },
+                "orders": ReceiptSerializer(qs, many=True).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class OrderQueueStatusView(APIView):
+    """PATCH — Update an order's queue status (preparing, ready, served)."""
+
+    permission_classes = (permissions.IsAuthenticated,)
+
+    def patch(self, request, transaction_id):
+        txn = get_object_or_404(
+            Transaction.objects.select_related("cashier").prefetch_related(
+                "items__product"
+            ),
+            pk=transaction_id,
+            status=Transaction.STATUS_COMPLETED,
+        )
+
+        next_status = str(request.data.get("queue_status", "")).strip().lower()
+        valid_statuses = {
+            Transaction.QUEUE_PREPARING,
+            Transaction.QUEUE_READY,
+            Transaction.QUEUE_SERVED,
+        }
+        if next_status not in valid_statuses:
+            return Response(
+                {"detail": "Invalid queue_status. Must be preparing, ready, or served."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        txn.queue_status = next_status
+        txn.save(update_fields=["queue_status"])
+        sync_transaction_by_id(txn.id)
         return Response(ReceiptSerializer(txn).data, status=status.HTTP_200_OK)
 
 

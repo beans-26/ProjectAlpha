@@ -10,7 +10,7 @@ function formatCurrency(value) {
   }).format(Number(value || 0));
 }
 
-export default function POSPage() {
+export default function POSPage({ onCheckQueue }) {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -127,6 +127,7 @@ export default function POSPage() {
     setCart([]);
     setCompletedReceipt(receipt);
     loadAvailableProducts();
+    window.dispatchEvent(new CustomEvent("order-queue-updated"));
   }
 
   if (completedReceipt) {
@@ -135,6 +136,7 @@ export default function POSPage() {
         receipt={completedReceipt}
         actionLabel="Start New Order"
         onNewOrder={() => setCompletedReceipt(null)}
+        onCheckQueue={onCheckQueue}
       />
     );
   }

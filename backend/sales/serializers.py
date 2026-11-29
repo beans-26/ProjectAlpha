@@ -9,6 +9,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from .models import Product, ProductVariant, Transaction, TransactionItem
+from .mongo import sync_product
 
 
 class ProductVariantSerializer(serializers.ModelSerializer):
@@ -174,6 +175,7 @@ class ProductCreateUpdateSerializer(serializers.ModelSerializer):
         with transaction.atomic():
             product = super().create(validated_data)
             self._sync_variants(product, variants)
+        sync_product(product)
         return product
 
     def update(self, instance, validated_data):
@@ -187,6 +189,7 @@ class ProductCreateUpdateSerializer(serializers.ModelSerializer):
                 product.image.delete(save=False)
                 product.image = None
                 product.save(update_fields=["image"])
+        sync_product(product)
         return product
 
 
@@ -198,13 +201,16 @@ class TransactionSerializer(serializers.ModelSerializer):
     payment_method_label = serializers.CharField(
         source="get_payment_method_display", read_only=True
     )
+    queue_status_label = serializers.CharField(
+        source="get_queue_status_display", read_only=True
+    )
 
     class Meta:
         model = Transaction
         fields = (
             "id", "reference", "cashier_display", "customer_name",
             "payment_method", "payment_method_label",
-            "status", "items_count",
+            "status", "queue_status", "queue_status_label", "items_count",
             "total_amount", "created_at",
         )
 
@@ -243,6 +249,9 @@ class ReceiptSerializer(serializers.ModelSerializer):
     payment_method_label = serializers.CharField(
         source="get_payment_method_display", read_only=True
     )
+    queue_status_label = serializers.CharField(
+        source="get_queue_status_display", read_only=True
+    )
     subtotal_amount = serializers.SerializerMethodField()
     items = TransactionItemSerializer(many=True, read_only=True)
 
@@ -257,6 +266,8 @@ class ReceiptSerializer(serializers.ModelSerializer):
             "payment_method",
             "payment_method_label",
             "status",
+            "queue_status",
+            "queue_status_label",
             "subtotal_amount",
             "total_amount",
             "amount_tendered",
@@ -409,6 +420,7 @@ class CheckoutSerializer(serializers.Serializer):
                 customer_name=validated_data.get("customer_name", "").strip(),
                 payment_method=validated_data["payment_method"],
                 status=Transaction.STATUS_COMPLETED,
+                queue_status=Transaction.QUEUE_PREPARING,
                 total_amount=validated_data["total_amount"],
                 amount_tendered=validated_data["amount_tendered"],
                 change_amount=validated_data["change_amount"],

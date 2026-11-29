@@ -184,6 +184,23 @@ export async function fetchTransactionReceipt(transactionId) {
   });
 }
 
+export async function fetchOrderQueue({ status = "active" } = {}) {
+  const params = new URLSearchParams();
+  if (status) params.set("status", status);
+  const query = params.toString();
+  return authenticatedFetch(
+    `/api/sales/queue/${query ? `?${query}` : ""}`,
+    { method: "GET" }
+  );
+}
+
+export async function updateOrderQueueStatus(transactionId, queueStatus) {
+  return authenticatedFetch(`/api/sales/queue/${transactionId}/`, {
+    method: "PATCH",
+    body: JSON.stringify({ queue_status: queueStatus }),
+  });
+}
+
 export async function fetchTransactions({
   search = "",
   date = "",

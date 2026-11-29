@@ -170,6 +170,7 @@ def sync_transaction(txn: Transaction) -> bool:
                     "customer_name": txn.customer_name,
                     "payment_method": txn.payment_method,
                     "status": txn.status,
+                    "queue_status": txn.queue_status,
                     "total_amount": float(txn.total_amount),
                     "amount_tendered": float(txn.amount_tendered) if txn.amount_tendered is not None else None,
                     "change_amount": float(txn.change_amount),
@@ -315,6 +316,7 @@ def restore_from_mongo() -> dict:
                     "customer_name": doc.get("customer_name", ""),
                     "payment_method": doc.get("payment_method", Transaction.PAYMENT_CASH),
                     "status": doc.get("status", Transaction.STATUS_COMPLETED),
+                    "queue_status": doc.get("queue_status", Transaction.QUEUE_SERVED),
                     "total_amount": Decimal(str(doc.get("total_amount", 0))),
                     "amount_tendered": (
                         Decimal(str(doc["amount_tendered"]))
@@ -405,5 +407,74 @@ def refresh_products_from_mongo() -> None:
                     )
     except Exception:
         logger.exception("Failed to refresh products from MongoDB Atlas")
+    finally:
+        _restoring = False
+
+
+def refresh_transactions_from_mongo() -> None:
+    """Pull latest transactions and queue statuses from MongoDB Atlas on Vercel."""
+    global _restoring
+    if not (os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV")):
+        return
+    if not is_mongo_configured() or getattr(settings, "TESTING", False):
+        return
+
+    db = get_mongo_db()
+    if db is None:
+        return
+
+    _restoring = True
+    try:
+        from decimal import Decimal
+        from django.utils import timezone
+
+        User = get_user_model()
+        for doc in db["transactions"].find():
+            ref = doc.get("reference")
+            if not ref:
+                continue
+            cashier = None
+            if doc.get("cashier_name"):
+                cashier = User.objects.filter(username=doc["cashier_name"]).first()
+            created_at = doc.get("created_at") or timezone.now()
+            txn, created = Transaction.objects.update_or_create(
+                reference=ref,
+                defaults={
+                    "cashier": cashier,
+                    "cashier_name": doc.get("cashier_name", ""),
+                    "customer_name": doc.get("customer_name", ""),
+                    "payment_method": doc.get("payment_method", Transaction.PAYMENT_CASH),
+                    "status": doc.get("status", Transaction.STATUS_COMPLETED),
+                    "queue_status": doc.get("queue_status", Transaction.QUEUE_SERVED),
+                    "total_amount": Decimal(str(doc.get("total_amount", 0))),
+                    "amount_tendered": (
+                        Decimal(str(doc["amount_tendered"]))
+                        if doc.get("amount_tendered") is not None
+                        else None
+                    ),
+                    "change_amount": Decimal(str(doc.get("change_amount", 0))),
+                    "created_at": created_at,
+                },
+            )
+            if created or txn.items.count() == 0:
+                txn.items.all().delete()
+                for item in doc.get("items") or []:
+                    prod = None
+                    if item.get("sku"):
+                        prod = Product.objects.filter(sku=item["sku"]).first()
+                    if prod is None and item.get("product_id"):
+                        prod = Product.objects.filter(id=item["product_id"]).first()
+                    if prod is None:
+                        continue
+                    TransactionItem.objects.create(
+                        transaction=txn,
+                        product=prod,
+                        variant_name=item.get("variant_name", ""),
+                        quantity=int(item.get("quantity", 1)),
+                        unit_price=Decimal(str(item.get("unit_price", 0))),
+                        line_total=Decimal(str(item.get("line_total", 0))),
+                    )
+    except Exception:
+        logger.exception("Failed to refresh transactions from MongoDB Atlas")
     finally:
         _restoring = False
