@@ -10,7 +10,7 @@ db.sqlite3
 *.sqlite3
 
 # Django media uploads
-media/
+!backend/media/
 
 # Node / Vite
 node_modules/
