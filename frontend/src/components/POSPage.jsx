@@ -207,7 +207,6 @@ export default function POSPage() {
                     <h3 className="product-title">{product.name}</h3>
                     <div className="pos-product-footer">
                       <strong className="product-price">
-                        {product.variants?.length > 1 ? "From " : ""}
                         {formatCurrency(product.price)}
                       </strong>
                       <button

@@ -11,13 +11,17 @@ import SettingsPage from "./components/SettingsPage.jsx";
 
 function getRoleTarget(user) {
   if (!user) return "/login";
-  return user.redirect_to || (user.role === "admin" ? "/admin" : "/cashier");
+  return user.role === "admin" ? "/admin/dashboard" : "/cashier/pos";
 }
 
 function normalizePath(pathname) {
   const clean = (pathname || "").replace(/^#/, "");
-  if (clean.startsWith("/admin")) return clean.startsWith("/admin/") ? clean : "/admin";
-  if (clean.startsWith("/cashier")) return clean.startsWith("/cashier/") ? clean : "/cashier";
+  if (clean.startsWith("/admin")) {
+    return clean === "/admin" || clean === "/admin/" ? "/admin/dashboard" : clean;
+  }
+  if (clean.startsWith("/cashier")) {
+    return clean === "/cashier" || clean === "/cashier/" ? "/cashier/pos" : clean;
+  }
   return "/login";
 }
 
@@ -28,7 +32,7 @@ function extractSection(path) {
 }
 
 function getCurrentRoute() {
-  if (window.location.hash) {
+  if (window.location.hash && window.location.hash.startsWith("#/")) {
     return normalizePath(window.location.hash);
   }
   return normalizePath(window.location.pathname);
@@ -49,13 +53,11 @@ export default function App() {
 
   const navigate = useCallback((nextPath, replace = false) => {
     const normalized = normalizePath(nextPath);
-    const targetHash = `#${normalized}`;
-    if (window.location.hash !== targetHash || window.location.pathname !== "/") {
-      const targetUrl = `/${targetHash}`;
+    if (window.location.pathname !== normalized || window.location.hash) {
       if (replace) {
-        window.history.replaceState(null, "", targetUrl);
+        window.history.replaceState(null, "", normalized);
       } else {
-        window.history.pushState(null, "", targetUrl);
+        window.history.pushState(null, "", normalized);
       }
     }
     setPath(normalized);
@@ -96,9 +98,11 @@ export default function App() {
         const requested = getCurrentRoute();
         if (
           requested === "/login" ||
-          (requested === "/admin" && currentUser.role !== "admin")
+          (requested.startsWith("/admin") && currentUser.role !== "admin")
         ) {
           navigate(roleTarget, true);
+        } else if (window.location.pathname !== requested || window.location.hash) {
+          navigate(requested, true);
         }
       } catch {
         if (!active) return;
@@ -126,8 +130,8 @@ export default function App() {
     if (user) {
       if (path === "/login") {
         navigate(getRoleTarget(user), true);
-      } else if (path === "/admin" && user.role !== "admin") {
-        navigate("/cashier", true);
+      } else if (path.startsWith("/admin") && user.role !== "admin") {
+        navigate("/cashier/pos", true);
       }
     }
   }, [bootstrapping, user, path, navigate]);
@@ -160,10 +164,10 @@ export default function App() {
           </div>
 
           <LoginForm
-            onSuccess={({ user: nextUser, redirect_to: redirectTo }) => {
+            onSuccess={({ user: nextUser }) => {
               setUser(nextUser);
               setActiveSection(nextUser?.role === "admin" ? "dashboard" : "pos");
-              navigate(redirectTo || getRoleTarget(nextUser));
+              navigate(getRoleTarget(nextUser));
             }}
           />
         </section>
@@ -178,10 +182,7 @@ export default function App() {
       onSelectSection={(section) => {
         setActiveSection(section);
         const base = user?.role === "admin" ? "/admin" : "/cashier";
-        const targetHash = `#${base}/${section}`;
-        if (window.location.hash !== targetHash) {
-          window.history.replaceState(null, "", `/${targetHash}`);
-        }
+        navigate(`${base}/${section}`);
       }}
       onLogout={() => {
         setUser(null);

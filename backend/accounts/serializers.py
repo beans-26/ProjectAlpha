@@ -89,7 +89,7 @@ class LoginSerializer(serializers.Serializer):
 class AdminCreateUserSerializer(serializers.ModelSerializer):
     """Allow an authenticated admin to create a cashier or admin account."""
 
-    email = serializers.EmailField(required=True)
+    email = serializers.EmailField(required=False, allow_blank=True, default="")
     password = serializers.CharField(write_only=True, style={"input_type": "password"})
     first_name = serializers.CharField(required=False, allow_blank=True, default="")
     last_name = serializers.CharField(required=False, allow_blank=True, default="")
@@ -116,7 +116,7 @@ class AdminCreateUserSerializer(serializers.ModelSerializer):
 
     def validate_email(self, value):
         cleaned = value.strip().lower()
-        if User.objects.filter(email__iexact=cleaned).exists():
+        if cleaned and User.objects.filter(email__iexact=cleaned).exists():
             raise serializers.ValidationError("A user with that email already exists.")
         return cleaned
 
@@ -127,7 +127,7 @@ class AdminCreateUserSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         return User.objects.create_user(
             username=validated_data["username"],
-            email=validated_data["email"],
+            email=validated_data.get("email", ""),
             password=validated_data["password"],
             first_name=validated_data.get("first_name", "").strip(),
             last_name=validated_data.get("last_name", "").strip(),

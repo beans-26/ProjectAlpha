@@ -171,6 +171,8 @@ body {
 
 .input {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   padding: 11px 13px;
   border-radius: 10px;
   border: 1px solid var(--input-border);
@@ -178,6 +180,11 @@ body {
   color: var(--text);
   font-size: 0.95rem;
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+input[type="date"].input {
+  min-height: 44px;
+  display: block;
 }
 
 .input::placeholder {
@@ -992,6 +999,12 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+}
+
+.txn-filter-toolbar .filter-select {
+  flex: 1 1 200px;
+  max-width: 240px;
+  min-width: 0;
 }
 
 .search-field {
@@ -2323,11 +2336,14 @@ body {
   .txn-filter-toolbar {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    align-items: stretch;
+    gap: 10px;
   }
 
   .txn-filter-toolbar .filter-select {
     width: 100%;
+    max-width: 100%;
+    flex: none;
     min-width: 0;
   }
 
@@ -2520,24 +2536,24 @@ body {
 }
 
 .report-date-group .field {
-  flex: 0 1 190px;
-  min-width: 155px;
+  flex: 1 1 180px;
+  max-width: 220px;
+  min-width: 0;
 }
 
 @media (max-width: 640px) {
   .report-date-group {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
     gap: 10px;
-    align-items: end;
   }
 
   .report-date-group .field {
+    flex: none;
+    width: 100%;
+    max-width: 100%;
     min-width: 0;
-  }
-
-  .report-date-group .report-presets {
-    grid-column: 1 / -1;
   }
 }
 

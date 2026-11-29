@@ -1,6 +1,7 @@
 """MongoDB Atlas client and sync helpers for Hotdog ni Besh POS."""
 
 import logging
+import os
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -350,5 +351,59 @@ def restore_from_mongo() -> dict:
     except Exception:
         logger.exception("Failed to restore data from MongoDB Atlas")
         return {"users": 0, "products": 0, "transactions": 0}
+    finally:
+        _restoring = False
+
+
+def refresh_products_from_mongo() -> None:
+    """Pull latest product availability/details from MongoDB Atlas on Vercel."""
+    global _restoring
+    if not (os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV")):
+        return
+    if not is_mongo_configured() or getattr(settings, "TESTING", False):
+        return
+
+    db = get_mongo_db()
+    if db is None:
+        return
+
+    _restoring = True
+    try:
+        from decimal import Decimal
+
+        for doc in db["products"].find():
+            sku = doc.get("sku")
+            if not sku:
+                continue
+            product, _ = Product.objects.update_or_create(
+                sku=sku,
+                defaults={
+                    "name": doc.get("name", sku),
+                    "category": doc.get("category", "General"),
+                    "description": doc.get("description", ""),
+                    "image": doc.get("image", ""),
+                    "price": Decimal(str(doc.get("price", 0))),
+                    "is_available": doc.get("is_available", True),
+                    "is_active": doc.get("is_active", True),
+                },
+            )
+            variants = doc.get("variants") or []
+            existing = list(product.variants.values("name", "price", "sort_order"))
+            incoming = [
+                {
+                    "name": v.get("name", ""),
+                    "price": Decimal(str(v.get("price", 0))).quantize(Decimal("0.01")),
+                    "sort_order": int(v.get("sort_order", 0)),
+                }
+                for v in variants
+            ]
+            if existing != incoming:
+                product.variants.all().delete()
+                if incoming:
+                    ProductVariant.objects.bulk_create(
+                        [ProductVariant(product=product, **v) for v in incoming]
+                    )
+    except Exception:
+        logger.exception("Failed to refresh products from MongoDB Atlas")
     finally:
         _restoring = False

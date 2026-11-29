@@ -17,7 +17,7 @@ from rest_framework.views import APIView
 from .exports import build_sales_report_pdf, build_sales_report_xlsx
 
 from .models import Product, Transaction, TransactionItem
-from .mongo import sync_transaction_by_id
+from .mongo import refresh_products_from_mongo, sync_transaction_by_id
 from .serializers import (
     CheckoutSerializer,
     ProductCreateUpdateSerializer,
@@ -54,6 +54,7 @@ class ProductListCreateView(APIView):
         return [permissions.IsAuthenticated()]
 
     def get(self, request):
+        refresh_products_from_mongo()
         qs = _annotated_products_queryset()
 
         search = request.query_params.get("search", "").strip()

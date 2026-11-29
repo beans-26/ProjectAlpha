@@ -22,7 +22,6 @@ export default function UserManagementPanel({ user }) {
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
   const [newUsername, setNewUsername] = useState("");
-  const [newEmail, setNewEmail] = useState("");
   const [newFirstName, setNewFirstName] = useState("");
   const [newLastName, setNewLastName] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -77,7 +76,6 @@ export default function UserManagementPanel({ user }) {
 
     const nextErrors = {};
     if (!newUsername.trim()) nextErrors.username = "Username is required.";
-    if (!newEmail.trim()) nextErrors.email = "Email is required.";
     if (!newPassword) nextErrors.password = "Password is required.";
     if (Object.keys(nextErrors).length > 0) {
       setCreateErrors(nextErrors);
@@ -88,14 +86,12 @@ export default function UserManagementPanel({ user }) {
     try {
       await createAdminUser({
         username: newUsername.trim(),
-        email: newEmail.trim(),
         password: newPassword,
         firstName: newFirstName.trim(),
         lastName: newLastName.trim(),
         isStaff: false,
       });
       setNewUsername("");
-      setNewEmail("");
       setNewFirstName("");
       setNewLastName("");
       setNewPassword("");
@@ -174,40 +170,21 @@ export default function UserManagementPanel({ user }) {
         {showCreate && (
           <form className="create-panel" onSubmit={handleCreateUser} noValidate>
             <h3>Create Cashier Account</h3>
-            <div className="two-col">
-              <div className="field">
-                <label htmlFor="admin-new-username" className="field-label">
-                  Username
-                </label>
-                <input
-                  id="admin-new-username"
-                  className={`input ${createErrors.username ? "has-error" : ""}`}
-                  value={newUsername}
-                  onChange={(e) => setNewUsername(e.target.value)}
-                  placeholder="cashier_jane"
-                  disabled={creating}
-                />
-                {createErrors.username && (
-                  <p className="field-error">{createErrors.username}</p>
-                )}
-              </div>
-              <div className="field">
-                <label htmlFor="admin-new-email" className="field-label">
-                  Email
-                </label>
-                <input
-                  id="admin-new-email"
-                  type="email"
-                  className={`input ${createErrors.email ? "has-error" : ""}`}
-                  value={newEmail}
-                  onChange={(e) => setNewEmail(e.target.value)}
-                  placeholder="jane@example.com"
-                  disabled={creating}
-                />
-                {createErrors.email && (
-                  <p className="field-error">{createErrors.email}</p>
-                )}
-              </div>
+            <div className="field">
+              <label htmlFor="admin-new-username" className="field-label">
+                Username
+              </label>
+              <input
+                id="admin-new-username"
+                className={`input ${createErrors.username ? "has-error" : ""}`}
+                value={newUsername}
+                onChange={(e) => setNewUsername(e.target.value)}
+                placeholder="cashier_jane"
+                disabled={creating}
+              />
+              {createErrors.username && (
+                <p className="field-error">{createErrors.username}</p>
+              )}
             </div>
 
             <div className="two-col">
@@ -276,7 +253,7 @@ export default function UserManagementPanel({ user }) {
                   </div>
                   <div className="mobile-txn-bottom">
                     <span className="muted">
-                      {item.email || "—"} · Joined{" "}
+                      Joined{" "}
                       {item.date_joined
                         ? new Date(item.date_joined).toLocaleDateString()
                         : "—"}
@@ -329,7 +306,6 @@ export default function UserManagementPanel({ user }) {
                       <td>
                         <div className="cell-user">
                           <strong>@{item.username}</strong>
-                          <span>{item.email || "—"}</span>
                         </div>
                       </td>
                       <td>
