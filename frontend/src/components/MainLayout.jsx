@@ -167,6 +167,11 @@ export default function MainLayout({
 
   async function handleLogout() {
     setLoggingOut(true);
+    try {
+      sessionStorage.removeItem("hotdog_pos_cart");
+    } catch {
+      // Ignore storage errors
+    }
     await logoutUser();
     onLogout();
   }

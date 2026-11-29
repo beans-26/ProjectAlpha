@@ -10,16 +10,41 @@ function formatCurrency(value) {
   }).format(Number(value || 0));
 }
 
+const POS_CART_STORAGE_KEY = "hotdog_pos_cart";
+
+function loadSavedCart() {
+  try {
+    const raw = sessionStorage.getItem(POS_CART_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export default function POSPage({ onCheckQueue }) {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const [cart, setCart] = useState([]);
+  const [cart, setCart] = useState(() => loadSavedCart());
   const [variantPickerProduct, setVariantPickerProduct] = useState(null);
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [completedReceipt, setCompletedReceipt] = useState(null);
   const [cartInView, setCartInView] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (cart.length > 0) {
+        sessionStorage.setItem(POS_CART_STORAGE_KEY, JSON.stringify(cart));
+      } else {
+        sessionStorage.removeItem(POS_CART_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [cart]);
 
   useEffect(() => {
     const target = document.getElementById("pos-cart-checkout-btn");
@@ -216,7 +241,7 @@ export default function POSPage({ onCheckQueue }) {
                         className="btn btn-primary btn-sm"
                         onClick={() => addToCart(product)}
                       >
-                        {product.variants?.length > 1 ? "Select" : "+ Add"}
+                        + Add
                       </button>
                     </div>
                   </div>
