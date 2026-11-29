@@ -36,7 +36,10 @@ SECRET_KEY = os.environ.get(
 
 DEBUG = os.environ.get("DJANGO_DEBUG", "True").lower() in ("1", "true", "yes")
 
-ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,.vercel.app").split(",")
+
+VERCEL_URL = os.environ.get("VERCEL_URL", "").strip()
+VERCEL_PROJECT_PRODUCTION_URL = os.environ.get("VERCEL_PROJECT_PRODUCTION_URL", "").strip()
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -111,19 +114,30 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+_default_cors = "http://localhost:5173,http://127.0.0.1:5173"
+if VERCEL_PROJECT_PRODUCTION_URL:
+    _default_cors += f",https://{VERCEL_PROJECT_PRODUCTION_URL}"
+if VERCEL_URL:
+    _default_cors += f",https://{VERCEL_URL}"
 
 CORS_ALLOWED_ORIGINS = [
     origin.strip()
     for origin in os.environ.get(
         "CORS_ALLOWED_ORIGINS",
-        "http://localhost:5173,http://127.0.0.1:5173",
+        _default_cors,
     ).split(",")
     if origin.strip()
 ]
 CORS_ALLOW_CREDENTIALS = True
+
+CSRF_TRUSTED_ORIGINS = [
+    origin for origin in CORS_ALLOWED_ORIGINS if origin.startswith("https://")
+]
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
@@ -146,4 +160,4 @@ JWT_ACCESS_COOKIE_NAME = "pa_access"
 JWT_REFRESH_COOKIE_NAME = "pa_refresh"
 JWT_REMEMBER_COOKIE_NAME = "pa_remember"
 JWT_COOKIE_SECURE = not DEBUG
-JWT_COOKIE_SAMESITE = "Lax"
+JWT_COOKIE_SAMESITE = "None" if not DEBUG else "Lax"
