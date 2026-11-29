@@ -107,6 +107,7 @@ def sync_product(product: Product) -> bool:
                 "stock": product.stock,
                 "is_available": bool(product.is_available),
                 "is_active": bool(product.is_active),
+                "image": product.image.name if product.image else "",
                 "variants": variants,
             },
             upsert=True,
@@ -251,9 +252,18 @@ def restore_from_mongo() -> dict:
                 user.save(update_fields=["password"])
             users_count += 1
 
+        products_docs = list(db["products"].find())
+        transactions_docs = list(db["transactions"].find())
+
+        if products_docs:
+            TransactionItem.objects.all().delete()
+            Transaction.objects.all().delete()
+            ProductVariant.objects.all().delete()
+            Product.objects.all().delete()
+
         products_count = 0
         product_map = {}
-        for doc in db["products"].find():
+        for doc in products_docs:
             sku = doc.get("sku")
             if not sku:
                 continue
@@ -263,6 +273,7 @@ def restore_from_mongo() -> dict:
                     "name": doc.get("name", sku),
                     "category": doc.get("category", "General"),
                     "description": doc.get("description", ""),
+                    "image": doc.get("image", ""),
                     "price": Decimal(str(doc.get("price", 0))),
                     "stock": int(doc.get("stock", 0)),
                     "is_available": doc.get("is_available", True),
@@ -283,7 +294,7 @@ def restore_from_mongo() -> dict:
             products_count += 1
 
         transactions_count = 0
-        for doc in db["transactions"].find():
+        for doc in transactions_docs:
             ref = doc.get("reference")
             if not ref:
                 continue
