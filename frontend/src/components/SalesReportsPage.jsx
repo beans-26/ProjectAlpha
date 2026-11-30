@@ -32,9 +32,9 @@ function formatDeltaPct(pct) {
 }
 
 const OVERVIEW_PERIODS = [
-  { id: "daily", label: "Daily", subtitle: "Hourly revenue for today" },
-  { id: "weekly", label: "Weekly", subtitle: "Daily revenue over the last 7 days" },
-  { id: "monthly", label: "Monthly", subtitle: "Daily revenue over the last 30 days" },
+  { id: "daily", label: "Daily", subtitle: "Today (hourly)" },
+  { id: "weekly", label: "Weekly", subtitle: "Last 7 days" },
+  { id: "monthly", label: "Monthly", subtitle: "Last 30 days" },
 ];
 
 /* ── Sales Overview Summary (Daily / Weekly / Monthly) ── */

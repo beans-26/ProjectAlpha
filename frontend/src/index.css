@@ -705,6 +705,32 @@ input[type="date"].input {
   font-size: 0.72rem;
   color: var(--text-muted);
   white-space: nowrap;
+  height: 16px;
+  line-height: 16px;
+}
+
+.chart-panel .panel-header {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.chart-panel .panel-header > div:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.chart-panel .panel-header .muted {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chart-panel .segmented-control {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .bar-chart-dense .bar-label {
@@ -2657,11 +2683,38 @@ input[type="date"].input {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.analytics-two-col > .panel {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.analytics-two-col .table-wrap {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 @media (max-width: 1024px) {
   .analytics-two-col {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .analytics-two-col > .panel {
+    padding: 14px;
+  }
+
+  .analytics-two-col .users-table th,
+  .analytics-two-col .users-table td {
+    padding: 9px 8px;
+    font-size: 0.8rem;
   }
 }
 
