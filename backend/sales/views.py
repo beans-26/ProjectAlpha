@@ -1,8 +1,10 @@
 """API views for product CRUD, availability management, dashboard analytics."""
 
+import re
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
+from django.db import IntegrityError, transaction as db_transaction
 from django.db.models import Count, Q, Sum
 from django.db.models.functions import Coalesce
 from django.http import HttpResponse
@@ -17,11 +19,7 @@ from rest_framework.views import APIView
 from .exports import build_sales_report_pdf, build_sales_report_xlsx
 
 from .models import Product, Transaction, TransactionItem
-from .mongo import (
-    refresh_products_from_mongo,
-    refresh_transactions_from_mongo,
-    sync_transaction_by_id,
-)
+from .mongo import find_transaction_id_by_key, pull_changes, push_transaction_by_id
 from .serializers import (
     CheckoutSerializer,
     ProductCreateUpdateSerializer,
@@ -65,7 +63,6 @@ class ProductListCreateView(APIView):
         return [permissions.IsAuthenticated()]
 
     def get(self, request):
-        refresh_products_from_mongo()
         qs = _annotated_products_queryset()
 
         search = request.query_params.get("search", "").strip()
@@ -160,7 +157,6 @@ class DashboardSummaryView(APIView):
     permission_classes = (permissions.IsAdminUser,)
 
     def get(self, request):
-        refresh_transactions_from_mongo()
         now = timezone.now()
         today = timezone.localdate(now)
         week_start_date = today - timedelta(days=6)
@@ -324,16 +320,70 @@ class DashboardSummaryView(APIView):
         }, status=status.HTTP_200_OK)
 
 
+_IDEMPOTENCY_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+
+
+def _find_order_by_key(key):
+    """Find the order already created for this checkout attempt, on any instance."""
+    txn = Transaction.objects.filter(idempotency_key=key).first()
+    if txn is None and find_transaction_id_by_key(key) is not None:
+        # Saved by another instance and not pulled here yet.
+        pull_changes(force=True)
+        txn = Transaction.objects.filter(idempotency_key=key).first()
+    return txn
+
+
 class CheckoutView(APIView):
-    """POST — Process a POS order (Cash or QR payment) and return a full receipt."""
+    """POST — Process a POS order (Cash or QR payment) and return a full receipt.
+
+    Send an ``Idempotency-Key`` header (one value per checkout attempt) so a
+    retry after a dropped connection returns the original order (200,
+    ``Idempotent-Replayed: true``) instead of charging the customer twice.
+    """
 
     permission_classes = (permissions.IsAuthenticated,)
+    throttle_scope = "checkout"
+
+    def get_throttles(self):
+        from django.conf import settings as dj_settings
+        from rest_framework.throttling import ScopedRateThrottle
+
+        return [] if dj_settings.TESTING else [ScopedRateThrottle()]
+
+    def _replay(self, request, txn):
+        if txn.cashier_id != request.user.id:
+            return Response(
+                {"detail": "This checkout key belongs to another cashier's order."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        response = Response(ReceiptSerializer(txn).data, status=status.HTTP_200_OK)
+        response["Idempotent-Replayed"] = "true"
+        return response
 
     def post(self, request):
+        key = (request.headers.get("Idempotency-Key") or "").strip() or None
+        if key is not None and not _IDEMPOTENCY_KEY_RE.match(key):
+            return Response(
+                {"detail": "Invalid Idempotency-Key header."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if key:
+            existing = _find_order_by_key(key)
+            if existing is not None:
+                return self._replay(request, existing)
+
         serializer = CheckoutSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
-        txn = serializer.save()
-        sync_transaction_by_id(txn.id)
+        try:
+            with db_transaction.atomic():
+                txn = serializer.save(idempotency_key=key)
+        except IntegrityError:
+            # A concurrent request with the same key won the race on this instance.
+            existing = _find_order_by_key(key) if key else None
+            if existing is None:
+                raise
+            return self._replay(request, existing)
+        push_transaction_by_id(txn.id)
         return Response(ReceiptSerializer(txn).data, status=status.HTTP_201_CREATED)
 
 
@@ -346,7 +396,6 @@ class TransactionListView(APIView):
     permission_classes = (permissions.IsAuthenticated,)
 
     def get(self, request):
-        refresh_transactions_from_mongo()
         qs = (
             Transaction.objects.select_related("cashier")
             .filter(status=Transaction.STATUS_COMPLETED)
@@ -377,14 +426,27 @@ class TransactionListView(APIView):
             total_revenue=Coalesce(Sum("total_amount"), Decimal("0.00")),
             count=Count("id"),
         )
-        serializer = TransactionSerializer(qs, many=True)
+        # Paged: history grows forever, so never send it all at once.
+        try:
+            limit = min(max(int(request.query_params.get("limit", 50)), 1), 200)
+            offset = max(int(request.query_params.get("offset", 0)), 0)
+        except ValueError:
+            return Response(
+                {"detail": "limit and offset must be whole numbers."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        total = agg["count"] or 0
+        serializer = TransactionSerializer(qs[offset:offset + limit], many=True)
         return Response(
             {
                 "summary": {
-                    "count": agg["count"] or 0,
+                    "count": total,
                     "total_revenue": _decimal_to_float(agg["total_revenue"]),
                 },
                 "transactions": serializer.data,
+                "offset": offset,
+                "limit": limit,
+                "has_more": offset + limit < total,
             },
             status=status.HTTP_200_OK,
         )
@@ -414,7 +476,6 @@ class OrderQueueListView(APIView):
     permission_classes = (permissions.IsAuthenticated,)
 
     def get(self, request):
-        refresh_transactions_from_mongo()
 
         base_qs = (
             Transaction.objects.select_related("cashier")
@@ -486,7 +547,7 @@ class OrderQueueStatusView(APIView):
 
         txn.queue_status = next_status
         txn.save(update_fields=["queue_status"])
-        sync_transaction_by_id(txn.id)
+        push_transaction_by_id(txn.id)
         return Response(ReceiptSerializer(txn).data, status=status.HTTP_200_OK)
 
 
@@ -702,7 +763,6 @@ class SalesReportView(APIView):
     permission_classes = (permissions.IsAdminUser,)
 
     def get(self, request):
-        refresh_transactions_from_mongo()
         start_date, end_date, comp_start, comp_end, err = _parse_report_dates(
             request.query_params
         )
@@ -720,7 +780,6 @@ class SalesReportExportView(APIView):
     permission_classes = (permissions.IsAdminUser,)
 
     def get(self, request):
-        refresh_transactions_from_mongo()
         start_date, end_date, comp_start, comp_end, err = _parse_report_dates(
             request.query_params
         )

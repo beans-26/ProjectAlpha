@@ -77,6 +77,11 @@ class Transaction(models.Model):
     )
 
     reference = models.CharField(max_length=32, unique=True)
+    # Client-generated key for one checkout attempt. A retry with the same key
+    # returns the original order instead of creating a duplicate.
+    idempotency_key = models.CharField(
+        max_length=64, unique=True, null=True, blank=True, editable=False
+    )
     cashier = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -131,10 +136,15 @@ class TransactionItem(models.Model):
         on_delete=models.PROTECT,
         related_name="transaction_items",
     )
+    # Snapshot of the product at the time of sale. Receipts, the order queue
+    # and reports show these, so renaming/relinking a product can never change
+    # what an old order says was sold.
+    product_name = models.CharField(max_length=120, blank=True, default="")
+    sku = models.CharField(max_length=40, blank=True, default="")
     variant_name = models.CharField(max_length=120, blank=True, default="")
     quantity = models.PositiveIntegerField(default=1)
     unit_price = models.DecimalField(max_digits=10, decimal_places=2)
     line_total = models.DecimalField(max_digits=12, decimal_places=2)
 
     def __str__(self):
-        return f"{self.quantity}x {self.product.name}"
+        return f"{self.quantity}x {self.product_name or self.product.name}"

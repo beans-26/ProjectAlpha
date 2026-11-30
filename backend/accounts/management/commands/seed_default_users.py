@@ -1,4 +1,6 @@
-"""Seed default development Admin and Cashier accounts."""
+"""Seed default Admin and Cashier accounts (only creates missing users)."""
+
+import os
 
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
@@ -11,7 +13,7 @@ DEFAULT_ACCOUNTS = (
         "email": "admin@projectalpha.local",
         "password": "admin",
         "first_name": "Admin",
-        "last_name": "User",
+        "last_name": "",
         "is_staff": True,
         "is_superuser": True,
     },
@@ -20,7 +22,7 @@ DEFAULT_ACCOUNTS = (
         "email": "cashier@projectalpha.local",
         "password": "cashier",
         "first_name": "Cashier",
-        "last_name": "User",
+        "last_name": "",
         "is_staff": False,
         "is_superuser": False,
     },
@@ -28,10 +30,24 @@ DEFAULT_ACCOUNTS = (
 
 
 class Command(BaseCommand):
-    help = "Create or update default development accounts (admin/admin and cashier/cashier)."
+    help = (
+        "Create the default admin/cashier accounts if they do not exist. "
+        "Existing accounts are left untouched unless --reset-passwords is given. "
+        "Initial passwords can be set with DEFAULT_ADMIN_PASSWORD / DEFAULT_CASHIER_PASSWORD."
+    )
+
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--reset-passwords",
+            action="store_true",
+            help="Also reset existing default accounts to their default passwords.",
+        )
 
     def handle(self, *args, **options):
+        reset = options.get("reset_passwords", False)
         for spec in DEFAULT_ACCOUNTS:
+            env_key = f"DEFAULT_{spec['username'].upper()}_PASSWORD"
+            password = os.environ.get(env_key, "").strip() or spec["password"]
             user, created = User.objects.get_or_create(
                 username=spec["username"],
                 defaults={
@@ -43,14 +59,11 @@ class Command(BaseCommand):
                     "is_active": True,
                 },
             )
-            user.is_staff = spec["is_staff"]
-            user.is_superuser = spec["is_superuser"]
-            user.is_active = True
-            if not user.email:
-                user.email = spec["email"]
-            user.set_password(spec["password"])
-            user.save()
-            action = "Created" if created else "Updated"
-            self.stdout.write(
-                self.style.SUCCESS(f"{action} default account: {user.username}")
-            )
+            if created or reset:
+                user.set_password(password)
+                user.save(update_fields=["password"])
+                action = "Created" if created else "Reset password for"
+            else:
+                action = "Kept existing"
+            if options.get("verbosity", 1):
+                self.stdout.write(self.style.SUCCESS(f"{action} default account: {user.username}"))

@@ -11,6 +11,14 @@ from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken, UntypedToken
 
+from .authentication import MUST_CHANGE_PASSWORD_CLAIM
+from .security import (
+    clear_failed_logins,
+    is_locked_out,
+    is_refresh_token_revoked,
+    is_weak_password,
+    record_failed_login,
+)
 from .serializers import (
     AdminCreateUserSerializer,
     AdminUpdateUserSerializer,
@@ -87,20 +95,36 @@ class LoginView(APIView):
         return "Bearer"
 
     def post(self, request):
+        identifier = str(request.data.get("username", ""))
+        if is_locked_out(identifier):
+            return Response(
+                {"detail": "Too many failed sign-in attempts. Please wait 15 minutes and try again."},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
         serializer = LoginSerializer(data=request.data, context={"request": request})
-        serializer.is_valid(raise_exception=True)
+        try:
+            serializer.is_valid(raise_exception=True)
+        except Exception:
+            record_failed_login(identifier)
+            raise
+        clear_failed_logins(identifier)
 
         user = serializer.validated_data["user"]
         remember = serializer.validated_data.get("remember", True)
+        must_change = is_weak_password(request.data.get("password", ""), user)
         refresh = RefreshToken.for_user(user)
         refresh["username"] = user.username
+        if must_change:
+            refresh[MUST_CHANGE_PASSWORD_CLAIM] = True
         role = resolve_user_role(user)
 
+        user_data = UserSerializer(user).data
+        user_data["must_change_password"] = must_change
         response = Response(
             {
                 "role": role,
                 "redirect_to": resolve_role_redirect(role),
-                "user": UserSerializer(user).data,
+                "user": user_data,
             },
             status=status.HTTP_200_OK,
         )
@@ -132,13 +156,10 @@ class CookieTokenRefreshView(APIView):
         serializer = TokenRefreshSerializer(data={"refresh": raw_refresh})
         try:
             token_payload = UntypedToken(raw_refresh)
+            if is_refresh_token_revoked(token_payload.get("jti")):
+                raise InvalidToken("Session has been signed out.")
             user_id = token_payload.get("user_id")
-            username = token_payload.get("username")
-            target_user = None
-            if user_id:
-                target_user = User.objects.filter(pk=user_id).first()
-            if target_user is None and username:
-                target_user = User.objects.filter(username=username).first()
+            target_user = User.objects.filter(pk=user_id).first() if user_id else None
             if target_user is None or not target_user.is_active:
                 raise InvalidToken("User account is disabled or no longer exists.")
             serializer.is_valid(raise_exception=True)
@@ -184,7 +205,9 @@ class MeView(APIView):
     permission_classes = (permissions.IsAuthenticated,)
 
     def get(self, request):
-        return Response(UserSerializer(request.user).data, status=status.HTTP_200_OK)
+        data = UserSerializer(request.user).data
+        data["must_change_password"] = bool(request.auth and request.auth.get(MUST_CHANGE_PASSWORD_CLAIM))
+        return Response(data, status=status.HTTP_200_OK)
 
 
 class AdminUsersView(APIView):
@@ -240,7 +263,21 @@ class ChangePasswordView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         serializer.save()
-        return Response(
+
+        # End the old session everywhere and start a fresh one (without the
+        # "must change password" flag).
+        raw_refresh = request.COOKIES.get(settings.JWT_REFRESH_COOKIE_NAME)
+        if raw_refresh:
+            try:
+                blacklist_refresh_token(raw_refresh)
+            except Exception:
+                pass
+        refresh = RefreshToken.for_user(request.user)
+        refresh["username"] = request.user.username
+        remember = request.COOKIES.get(settings.JWT_REMEMBER_COOKIE_NAME, "1") == "1"
+        response = Response(
             {"detail": "Password updated successfully."},
             status=status.HTTP_200_OK,
         )
+        set_auth_cookies(response, str(refresh.access_token), str(refresh), remember=remember)
+        return response
