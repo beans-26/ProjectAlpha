@@ -25,7 +25,7 @@ function formatTicketNumber(reference) {
   if (!reference) return "Order";
   const parts = String(reference).split("-");
   const code = parts[parts.length - 1] || reference;
-  return `Order #${code}`;
+  return `${code}`;
 }
 
 export default function OrderQueuePage() {
@@ -106,24 +106,8 @@ export default function OrderQueuePage() {
         <div className="queue-panel-top">
           <h2>Order Queue</h2>
           <div className="queue-filter-bar" role="tablist" aria-label="Queue status filter">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === "active"}
-              className={`queue-filter-pill ${filter === "active" ? "is-active" : ""}`}
-              onClick={() => setFilter("active")}
-            >
-              Pending ({activeTotal})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={filter === "served"}
-              className={`queue-filter-pill ${filter === "served" ? "is-active" : ""}`}
-              onClick={() => setFilter("served")}
-            >
-              Served Today ({counts.served_today || 0})
-            </button>
+
+
           </div>
         </div>
         <p className="muted">

@@ -39,14 +39,15 @@ export default function TransactionDetailsPage({
       <section className="panel receipt-print-surface" aria-label="Transaction details">
         <div className="txn-details-header">
           <div>
+
             <span className="product-category-chip">
               {transaction.queue_status === "preparing" ||
-              transaction.queue_status === "ready"
-                ? "Pending Order"
+                transaction.queue_status === "ready"
+                ? "Pending"
                 : "Completed Order"}
             </span>
             <h2 className="txn-details-title">
-              Transaction {transaction.reference}
+              {transaction.reference.split('-').pop()}
             </h2>
             <p className="muted">
               {new Date(transaction.created_at).toLocaleString("en-PH", {
