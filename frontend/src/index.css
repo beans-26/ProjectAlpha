@@ -307,7 +307,7 @@ input[type="date"].input {
 
 .btn-primary {
   background: var(--accent);
-  color: var(--ink);
+  color: var(--on-ink);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -491,7 +491,7 @@ input[type="date"].input {
   height: 38px;
   border-radius: 10px;
   border: 1px solid var(--surface-border);
-  background: var(--ink);
+  background: var(--surface);
   color: var(--text);
   cursor: pointer;
 }
@@ -544,7 +544,7 @@ input[type="date"].input {
   background: var(--ink);
   font-weight: 700;
   font-size: 0.95rem;
-  color: var(--ink);
+  color: var(--on-ink);
   flex-shrink: 0;
 }
 
@@ -664,7 +664,7 @@ input[type="date"].input {
 
 .seg-btn.is-active {
   background: var(--accent);
-  color: var(--ink);
+  color: var(--on-ink);
 }
 
 .bar-chart {
@@ -899,7 +899,7 @@ input[type="date"].input {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--text-muted);
-  background: var(--ink);
+  background: var(--bg);
 }
 
 .users-table tbody tr:last-child td {
@@ -959,7 +959,7 @@ input[type="date"].input {
   padding: 5px 9px;
   border-radius: 7px;
   border: 1px solid var(--line);
-  background: var(--ink);
+  background: var(--surface);
   color: var(--text);
   font-size: 0.78rem;
   font-weight: 500;
@@ -1185,7 +1185,7 @@ input[type="date"].input {
   padding: 6px 12px;
   border-radius: 999px;
   border: 1px solid var(--surface-border);
-  background: var(--ink);
+  background: var(--surface);
   color: var(--text-muted);
   font-size: 0.8rem;
   font-weight: 500;
@@ -1275,7 +1275,7 @@ input[type="date"].input {
 
 .product-status-badge.tag-active {
   background: var(--fresh);
-  color: var(--ink);
+  color: var(--on-ink);
 }
 
 .product-status-badge.tag-warning {
@@ -1285,7 +1285,7 @@ input[type="date"].input {
 
 .product-status-badge.tag-disabled {
   background: var(--ketchup);
-  color: var(--ink);
+  color: var(--on-ketchup);
 }
 
 .tag-warning {
@@ -1468,7 +1468,7 @@ input[type="date"].input {
   height: 32px;
   border: 1px solid var(--surface-border);
   border-radius: 8px;
-  background: var(--ink);
+  background: var(--surface);
   color: var(--text-muted);
   font-size: 1.2rem;
   line-height: 1;
@@ -1633,7 +1633,7 @@ input[type="date"].input {
   padding: 3px 8px;
   border-radius: 999px;
   background: var(--ink);
-  color: var(--ink);
+  color: var(--on-ink);
   font-size: 0.72rem;
   font-weight: 700;
 }
@@ -1820,7 +1820,7 @@ input[type="date"].input {
   padding: 12px 14px;
   border-radius: 12px;
   border: 1px solid var(--surface-border);
-  background: var(--ink);
+  background: var(--bg);
   color: var(--text);
   cursor: pointer;
   text-align: left;
@@ -2807,7 +2807,7 @@ input[type="date"].input {
   gap: 8px;
   padding: 10px 14px;
   border-radius: 10px;
-  background: var(--ink);
+  background: var(--bg);
   border: 1px solid var(--surface-border);
   font-size: 0.86rem;
   color: var(--text-muted);
@@ -2982,7 +2982,7 @@ input[type="date"].input {
 
 :root[data-theme="light"] .seg-btn.is-active {
   background: var(--accent);
-  color: var(--ink);
+  color: var(--on-ink);
 }
 
 :root[data-theme="light"] .field-label,
@@ -3350,7 +3350,7 @@ input[type="date"].input {
   padding: 12px 14px;
   border-radius: 12px;
   border: 1px solid var(--surface-border);
-  background: var(--ink);
+  background: var(--surface);
   color: var(--text);
   font-size: 0.94rem;
   cursor: pointer;
@@ -3388,7 +3388,7 @@ input[type="date"].input {
 /* Ensure product status badges are visible in light mode */
 :root[data-theme="light"] .product-status-badge.tag-active {
   background: var(--fresh);
-  color: var(--ink);
+  color: var(--on-ink);
 }
 
 :root[data-theme="light"] .product-status-badge.tag-warning {
@@ -3398,7 +3398,7 @@ input[type="date"].input {
 
 :root[data-theme="light"] .product-status-badge.tag-disabled {
   background: var(--ketchup);
-  color: var(--ink);
+  color: var(--on-ketchup);
 }
 
 /* Order Queue */
@@ -3460,7 +3460,7 @@ input[type="date"].input {
 
 .queue-filter-pill.is-active {
   background: var(--accent);
-  color: var(--ink);
+  color: var(--on-ink);
   box-shadow: none;
 }
 
@@ -3709,7 +3709,7 @@ input[type="date"].input {
 
 .btn-success {
   background: var(--fresh);
-  color: var(--ink);
+  color: var(--on-ink);
   border: 1px solid var(--fresh);
 }
 
@@ -3741,7 +3741,7 @@ input[type="date"].input {
   padding: 12px 14px;
   border-radius: 12px;
   background: var(--ink);
-  color: var(--ink);
+  color: var(--on-ink);
   box-shadow: none;
   font-size: 0.9rem;
   font-weight: 500;
@@ -3816,7 +3816,7 @@ input[type="date"].input {
   padding: 0 7px;
   border-radius: 999px;
   background: var(--ketchup);
-  color: var(--ink);
+  color: var(--on-ketchup);
   font-size: 0.75rem;
   font-weight: 700;
   display: inline-flex;
@@ -3932,7 +3932,7 @@ input[type="date"].input {
   padding: 0 5px;
   border-radius: 999px;
   background: var(--ketchup);
-  color: var(--ink);
+  color: var(--on-ketchup);
   font-size: 0.72rem;
   font-weight: 700;
   display: inline-flex;
@@ -4172,7 +4172,7 @@ input[type="date"].input {
   padding: 3px 9px;
   border-radius: 999px;
   background: var(--ink);
-  color: var(--ink);
+  color: var(--on-ink);
   font-size: 0.72rem;
   font-weight: 600;
   white-space: nowrap;
