@@ -151,9 +151,6 @@ function SalesReportTab() {
 
   const [startDate, setStartDate] = useState(toIsoDate(today));
   const [endDate, setEndDate] = useState(toIsoDate(today));
-  const [customCompare, setCustomCompare] = useState(false);
-  const [compareStartDate, setCompareStartDate] = useState("");
-  const [compareEndDate, setCompareEndDate] = useState("");
 
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -167,8 +164,6 @@ function SalesReportTab() {
       const data = await fetchSalesReport({
         startDate,
         endDate,
-        compareStartDate: customCompare ? compareStartDate : undefined,
-        compareEndDate: customCompare ? compareEndDate : undefined,
       });
       setReport(data);
     } catch (err) {
@@ -176,7 +171,7 @@ function SalesReportTab() {
     } finally {
       setLoading(false);
     }
-  }, [startDate, endDate, customCompare, compareStartDate, compareEndDate]);
+  }, [startDate, endDate]);
 
   useEffect(() => {
     loadReport();
@@ -203,8 +198,6 @@ function SalesReportTab() {
       await downloadSalesReport({
         startDate,
         endDate,
-        compareStartDate: customCompare ? compareStartDate : undefined,
-        compareEndDate: customCompare ? compareEndDate : undefined,
         exportFormat: format,
       });
     } catch (err) {
@@ -215,35 +208,24 @@ function SalesReportTab() {
   }
 
   const period = report?.period;
-  const comp = report?.comparison;
 
   return (
     <section className="panel">
-      <div className="panel-header">
-        <div>
+      <div className="products-panel-header">
+        <div className="products-panel-top">
           <h2>Sales Report</h2>
-          <p className="muted">
-            Filter by date range, compare periods, and export to Excel or PDF
-          </p>
-        </div>
-        <div className="topbar-actions">
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => handleExport("excel")}
-            disabled={loading || Boolean(exporting)}
-          >
-            {exporting === "excel" ? "Exporting..." : "Export Excel (.xlsx)"}
-          </button>
           <button
             type="button"
             className="btn btn-primary btn-sm"
             onClick={() => handleExport("pdf")}
             disabled={loading || Boolean(exporting)}
           >
-            {exporting === "pdf" ? "Exporting..." : "Export PDF (.pdf)"}
+            {exporting === "pdf" ? "Downloading..." : "Download PDF"}
           </button>
         </div>
+        <p className="muted">
+          Filter by date range and download PDF report
+        </p>
       </div>
 
       {/* Filters */}
@@ -287,46 +269,6 @@ function SalesReportTab() {
             Last 30 Days
           </button>
         </div>
-
-        <div className="report-compare-bar">
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={customCompare}
-              onChange={(e) => setCustomCompare(e.target.checked)}
-            />
-            <span>Custom comparison period (default: preceding equal period)</span>
-          </label>
-
-          {customCompare && (
-            <div className="report-date-group">
-              <div className="field">
-                <label htmlFor="compare-start" className="field-label">
-                  Compare Start
-                </label>
-                <input
-                  id="compare-start"
-                  type="date"
-                  className="input"
-                  value={compareStartDate}
-                  onChange={(e) => setCompareStartDate(e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="compare-end" className="field-label">
-                  Compare End
-                </label>
-                <input
-                  id="compare-end"
-                  type="date"
-                  className="input"
-                  value={compareEndDate}
-                  onChange={(e) => setCompareEndDate(e.target.value)}
-                />
-              </div>
-            </div>
-          )}
-        </div>
       </div>
 
       {error && <div className="alert alert-error">{error}</div>}
@@ -336,123 +278,69 @@ function SalesReportTab() {
           <span className="spinner spinner-lg" aria-hidden="true" />
           <p>Generating sales report...</p>
         </div>
-      ) : period && comp ? (
+      ) : period ? (
         <>
           <div className="report-period-banner">
             <span>
-              Primary: <strong>{period.start_date}</strong> to{" "}
+              Period: <strong>{period.start_date}</strong> to{" "}
               <strong>{period.end_date}</strong> ({period.days}{" "}
               {period.days === 1 ? "day" : "days"})
             </span>
-            <span>
-              Comparing against: <strong>{comp.start_date}</strong> to{" "}
-              <strong>{comp.end_date}</strong>
-            </span>
           </div>
 
-          {/* KPI comparison */}
           <div className="kpi-grid">
             <article className="kpi-card">
               <span className="kpi-label">Total Sales</span>
               <strong className="kpi-value">{formatCurrency(period.total_sales)}</strong>
-              <span className={`kpi-meta ${getDeltaClass(comp.sales_delta)}`}>
-                vs {formatCurrency(comp.total_sales)} ({formatDeltaPct(comp.sales_delta_pct)})
-              </span>
             </article>
 
             <article className="kpi-card">
               <span className="kpi-label">Transactions</span>
               <strong className="kpi-value">{period.transactions_count}</strong>
-              <span className={`kpi-meta ${getDeltaClass(comp.transactions_delta)}`}>
-                vs {comp.transactions_count} ({formatDeltaPct(comp.transactions_delta_pct)})
-              </span>
             </article>
 
             <article className="kpi-card">
               <span className="kpi-label">Units Sold</span>
               <strong className="kpi-value">{period.units_sold}</strong>
-              <span className={`kpi-meta ${getDeltaClass(comp.units_delta)}`}>
-                vs {comp.units_sold} ({formatDeltaPct(comp.units_delta_pct)})
-              </span>
             </article>
 
             <article className="kpi-card">
               <span className="kpi-label">Average Ticket</span>
               <strong className="kpi-value">{formatCurrency(period.average_ticket)}</strong>
-              <span className="kpi-meta">vs {formatCurrency(comp.average_ticket)}</span>
             </article>
           </div>
 
-          {/* Payment & daily breakdown */}
-          <div className="analytics-two-col">
-            <section className="panel">
-              <div className="panel-header">
-                <div>
-                  <h3>Payment Method Breakdown</h3>
-                  <p className="muted">Sales grouped by payment type</p>
-                </div>
+          {/* Daily breakdown */}
+          <section className="panel">
+            <div className="panel-header">
+              <div>
+                <h3>Daily Breakdown</h3>
+                <p className="muted">Day-by-day totals in selected range</p>
               </div>
-              <div className="table-wrap">
-                <table className="users-table">
-                  <thead>
-                    <tr>
-                      <th>Method</th>
-                      <th>Orders</th>
-                      <th>Total Sales</th>
+            </div>
+            <div className="table-wrap report-daily-scroll">
+              <table className="users-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Orders</th>
+                    <th>Units</th>
+                    <th>Sales</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...period.daily_breakdown].reverse().map((day) => (
+                    <tr key={day.date}>
+                      <td>{day.date}</td>
+                      <td>{day.transactions}</td>
+                      <td>{day.units_sold}</td>
+                      <td><strong>{formatCurrency(day.total_sales)}</strong></td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {period.payment_breakdown.length === 0 ? (
-                      <tr>
-                        <td colSpan="3" className="table-empty">
-                          No sales in selected date range.
-                        </td>
-                      </tr>
-                    ) : (
-                      period.payment_breakdown.map((pm) => (
-                        <tr key={pm.payment_method}>
-                          <td><strong>{pm.label}</strong></td>
-                          <td>{pm.count}</td>
-                          <td><strong>{formatCurrency(pm.total)}</strong></td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-
-            <section className="panel">
-              <div className="panel-header">
-                <div>
-                  <h3>Daily Breakdown</h3>
-                  <p className="muted">Day-by-day totals in selected range</p>
-                </div>
-              </div>
-              <div className="table-wrap report-daily-scroll">
-                <table className="users-table">
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Orders</th>
-                      <th>Units</th>
-                      <th>Sales</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[...period.daily_breakdown].reverse().map((day) => (
-                      <tr key={day.date}>
-                        <td>{day.date}</td>
-                        <td>{day.transactions}</td>
-                        <td>{day.units_sold}</td>
-                        <td><strong>{formatCurrency(day.total_sales)}</strong></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </>
       ) : null}
     </section>
@@ -622,68 +510,6 @@ function ProductAnalyticsTab() {
           )}
         </section>
       </div>
-
-      {/* Full products table */}
-      <section className="panel" aria-label="All products sales breakdown">
-        <div className="panel-header">
-          <div>
-            <h3>Products Sold Breakdown</h3>
-            <p className="muted">Complete unit volume and revenue per product</p>
-          </div>
-        </div>
-        <div className="table-wrap">
-          <table className="users-table">
-            <thead>
-              <tr>
-                <th>Product</th>
-                <th>SKU</th>
-                <th>Category</th>
-                <th>Unit Price</th>
-                <th>Units Sold</th>
-                <th>Revenue</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {allProducts.length === 0 ? (
-                <tr>
-                  <td colSpan="7" className="table-empty">
-                    No products found.
-                  </td>
-                </tr>
-              ) : (
-                allProducts.map((item) => (
-                  <tr key={item.id}>
-                    <td><strong>{item.name}</strong></td>
-                    <td>{item.sku}</td>
-                    <td>{item.category}</td>
-                    <td>{formatCurrency(item.price)}</td>
-                    <td><strong>{item.units_sold}</strong></td>
-                    <td><strong>{formatCurrency(item.revenue)}</strong></td>
-                    <td>
-                      <span
-                        className={`tag ${
-                          !item.is_active
-                            ? "tag-warning"
-                            : item.is_available
-                              ? "tag-active"
-                              : "tag-warning"
-                        }`}
-                      >
-                        {!item.is_active
-                          ? "Unavailable"
-                          : item.is_available
-                            ? "Available"
-                            : "Unavailable"}
-                      </span>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
     </>
   );
 }

@@ -115,7 +115,8 @@ export default function MainLayout({
       const { type, order } = event.detail || {};
       if (!order) return;
       const customer = order.customer_name || "Customer";
-      const message = `Order ${order.reference} for ${customer} has been Served!`;
+      const code = String(order.reference || "").split("-").pop() || order.reference;
+      const message = `Order #${code} for ${customer} has been Served!`;
       pushToast(message, type || "served");
       refreshQueueCount();
     }

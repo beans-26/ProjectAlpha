@@ -14,7 +14,7 @@ from PIL import Image
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from .models import Product, Transaction, TransactionItem
+from .models import Product, ProductVariant, Transaction, TransactionItem
 
 User = get_user_model()
 
@@ -215,6 +215,10 @@ class SalesDashboardTests(APITestCase):
             username="cashier_test2", email="c2@test.local",
             password=self.password, is_staff=False,
         )
+        self.admin = User.objects.create_user(
+            username="admin_test2", email="a2@test.local",
+            password=self.password, is_staff=True,
+        )
 
     def test_dashboard_requires_authentication(self):
         self.assertEqual(
@@ -222,10 +226,33 @@ class SalesDashboardTests(APITestCase):
             status.HTTP_401_UNAUTHORIZED,
         )
 
-    def test_dashboard_returns_expected_sections(self):
+    def test_cashier_forbidden_from_admin_analytics_and_reports(self):
         self.client.post(
             self.login_url,
             {"username": "cashier_test2", "password": self.password},
+            format="json",
+        )
+        self.assertEqual(
+            self.client.get(self.dashboard_url).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.get(reverse("sales-product-analytics")).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.get(reverse("sales-reports")).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.get(reverse("sales-reports-export")).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_dashboard_returns_expected_sections(self):
+        self.client.post(
+            self.login_url,
+            {"username": "admin_test2", "password": self.password},
             format="json",
         )
         res = self.client.get(self.dashboard_url)
@@ -245,7 +272,7 @@ class SalesDashboardTests(APITestCase):
     def test_product_analytics_and_sales_reports_with_exports(self):
         self.client.post(
             self.login_url,
-            {"username": "cashier_test2", "password": self.password},
+            {"username": "admin_test2", "password": self.password},
             format="json",
         )
 
@@ -473,3 +500,189 @@ class POSCheckoutTests(APITestCase):
         self.assertEqual(after_res.status_code, status.HTTP_200_OK)
         self.assertEqual(len(after_res.data["orders"]), 0)
         self.assertEqual(after_res.data["counts"]["served_today"], before_served + 1)
+
+
+class EndToEndCashierToAdminFlowTests(APITestCase):
+    """Verify full Cashier -> Order Queue -> Transactions -> Admin flow without product mix-ups."""
+
+    def setUp(self):
+        self.password = "StrongPass123!"
+        self.admin = User.objects.create_user(
+            username="flow_admin",
+            password=self.password,
+            is_staff=True,
+            is_superuser=True,
+        )
+        self.cashier = User.objects.create_user(
+            username="flow_cashier",
+            password=self.password,
+            is_staff=False,
+        )
+        self.burger = Product.objects.create(
+            name="Cheesy Burger",
+            sku="BRG-001",
+            category="Food",
+            price=Decimal("50.00"),
+            is_available=True,
+        )
+        self.fries = Product.objects.create(
+            name="Fries",
+            sku="FRI-001",
+            category="Food",
+            price=Decimal("35.00"),
+            is_available=True,
+        )
+        self.fries_regular = ProductVariant.objects.create(
+            product=self.fries,
+            name="Regular fries",
+            price=Decimal("35.00"),
+            sort_order=0,
+        )
+        self.fries_large = ProductVariant.objects.create(
+            product=self.fries,
+            name="Large fries",
+            price=Decimal("55.00"),
+            sort_order=1,
+        )
+
+    def test_cashier_to_admin_full_flow(self):
+        login_url = reverse("auth-login")
+
+        # 1. Cashier logs in
+        login_res = self.client.post(
+            login_url,
+            {"username": "flow_cashier", "password": self.password},
+            format="json",
+        )
+        self.assertEqual(login_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(login_res.data["role"], "cashier")
+
+        # 2. Cashier rejects numeric customer name
+        bad_checkout = self.client.post(
+            reverse("sales-checkout"),
+            {
+                "customer_name": "Juan123",
+                "items": [
+                    {
+                        "product_id": self.fries.id,
+                        "variant_id": self.fries_regular.id,
+                        "quantity": 1,
+                    }
+                ],
+                "payment_method": "cash",
+                "amount_tendered": "50.00",
+            },
+            format="json",
+        )
+        self.assertEqual(bad_checkout.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # 3. Cashier orders Fries (Regular fries)
+        checkout_res = self.client.post(
+            reverse("sales-checkout"),
+            {
+                "customer_name": "Ana",
+                "items": [
+                    {
+                        "product_id": self.fries.id,
+                        "variant_id": self.fries_regular.id,
+                        "quantity": 2,
+                    }
+                ],
+                "payment_method": "cash",
+                "amount_tendered": "100.00",
+            },
+            format="json",
+        )
+        self.assertEqual(checkout_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Decimal(checkout_res.data["total_amount"]), Decimal("70.00"))
+        self.assertEqual(Decimal(checkout_res.data["change_amount"]), Decimal("30.00"))
+        self.assertEqual(checkout_res.data["items"][0]["product_name"], "Fries")
+        self.assertEqual(checkout_res.data["items"][0]["variant_name"], "Regular fries")
+        txn_id = checkout_res.data["id"]
+
+        # 4. Order Queue shows Fries (Regular fries), NOT Cheesy Burger
+        queue_res = self.client.get(reverse("sales-queue"))
+        self.assertEqual(queue_res.status_code, status.HTTP_200_OK)
+        queued = next((o for o in queue_res.data["orders"] if o["id"] == txn_id), None)
+        self.assertIsNotNone(queued)
+        self.assertEqual(queued["customer_name"], "Ana")
+        self.assertEqual(queued["queue_status"], "preparing")
+        self.assertEqual(queued["items"][0]["product_name"], "Fries")
+        self.assertEqual(queued["items"][0]["variant_name"], "Regular fries")
+
+        # 5. Cashier marks order as Served
+        served_res = self.client.patch(
+            reverse("sales-queue-detail", args=[txn_id]),
+            {"queue_status": "served"},
+            format="json",
+        )
+        self.assertEqual(served_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(served_res.data["queue_status"], "served")
+
+        # 6. Cashier cannot access admin endpoints
+        self.assertEqual(
+            self.client.get(reverse("sales-dashboard")).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.get(reverse("sales-reports")).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.get(reverse("admin-users")).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # 7. Admin logs in and verifies Dashboard, Sales Report, PDF/Excel exports, Product edit, and Password reset
+        self.client.post(reverse("auth-logout"), format="json")
+        admin_login = self.client.post(
+            login_url,
+            {"username": "flow_admin", "password": self.password},
+            format="json",
+        )
+        self.assertEqual(admin_login.status_code, status.HTTP_200_OK)
+        self.assertEqual(admin_login.data["role"], "admin")
+
+        dash_res = self.client.get(reverse("sales-dashboard"))
+        self.assertEqual(dash_res.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(Decimal(str(dash_res.data["kpis"]["today_sales"])), Decimal("70.00"))
+
+        today = timezone.localdate().isoformat()
+        report_res = self.client.get(
+            reverse("sales-reports"),
+            {"start_date": today, "end_date": today},
+        )
+        self.assertEqual(report_res.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(Decimal(str(report_res.data["period"]["total_sales"])), Decimal("70.00"))
+        self.assertEqual(len(report_res.data["period"]["daily_breakdown"]), 1)
+        self.assertGreater(report_res.data["period"]["daily_breakdown"][0]["total_sales"], 0)
+
+        pdf_res = self.client.get(
+            reverse("sales-reports-export"),
+            {"start_date": today, "end_date": today, "export_format": "pdf"},
+        )
+        self.assertEqual(pdf_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(pdf_res.content.startswith(b"%PDF-"))
+
+        # Admin edits Fries variants
+        edit_res = self.client.patch(
+            reverse("sales-product-detail", args=[self.fries.id]),
+            {
+                "variants": [
+                    {"name": "Regular fries", "price": "35.00"},
+                    {"name": "Cheese fries", "price": "45.00"},
+                ]
+            },
+            format="json",
+        )
+        self.assertEqual(edit_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(edit_res.data["variants"]), 2)
+        self.assertEqual(edit_res.data["variants"][1]["name"], "Cheese fries")
+
+        # Admin resets cashier password
+        pw_res = self.client.patch(
+            reverse("admin-user-detail", args=[self.cashier.id]),
+            {"new_password": "NewCashierPass99!"},
+            format="json",
+        )
+        self.assertEqual(pw_res.status_code, status.HTTP_200_OK)

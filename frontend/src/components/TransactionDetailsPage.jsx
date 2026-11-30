@@ -14,7 +14,12 @@ function formatPaymentLabel(txn) {
   return txn.payment_method || "Cash";
 }
 
-export default function TransactionDetailsPage({ transaction, onBack }) {
+export default function TransactionDetailsPage({
+  transaction,
+  onBack,
+  onServe,
+  serving = false,
+}) {
   if (!transaction) return null;
 
   const items = transaction.items || [];
@@ -31,20 +36,15 @@ export default function TransactionDetailsPage({ transaction, onBack }) {
 
   return (
     <div className="dashboard-page">
-      <div className="panel-header no-print">
-        <button
-          type="button"
-          className="btn btn-primary btn-sm"
-          onClick={onBack}
-        >
-          ← Back to Transaction History
-        </button>
-      </div>
-
       <section className="panel receipt-print-surface" aria-label="Transaction details">
         <div className="txn-details-header">
           <div>
-            <span className="product-category-chip">Completed Order</span>
+            <span className="product-category-chip">
+              {transaction.queue_status === "preparing" ||
+              transaction.queue_status === "ready"
+                ? "Pending Order"
+                : "Completed Order"}
+            </span>
             <h2 className="txn-details-title">
               Transaction {transaction.reference}
             </h2>
@@ -73,10 +73,6 @@ export default function TransactionDetailsPage({ transaction, onBack }) {
             <div>
               <dt>Payment Method</dt>
               <dd>{formatPaymentLabel(transaction)}</dd>
-            </div>
-            <div>
-              <dt>Status</dt>
-              <dd className="capitalize">{transaction.status}</dd>
             </div>
             <div>
               <dt>Amount Tendered</dt>
@@ -184,6 +180,27 @@ export default function TransactionDetailsPage({ transaction, onBack }) {
               <strong>{formatCurrency(transaction.total_amount)}</strong>
             </div>
           </div>
+        </div>
+
+        <div className="receipt-actions txn-detail-actions no-print">
+          {onServe && (
+            <button
+              type="button"
+              className="btn btn-success txn-back-btn"
+              onClick={onServe}
+              disabled={serving}
+            >
+              {serving ? "Updating..." : "Served"}
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-primary txn-back-btn"
+            onClick={onBack}
+            disabled={serving}
+          >
+            Back
+          </button>
         </div>
       </section>
     </div>

@@ -29,12 +29,17 @@ TESTING = len(sys.argv) > 1 and sys.argv[1] == "test"
 MONGODB_URI = os.environ.get("MONGODB_URI", "").strip()
 MONGODB_DB_NAME = os.environ.get("MONGODB_DB_NAME", "ProjectAlpha").strip() or "ProjectAlpha"
 
+_IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+
 SECRET_KEY = os.environ.get(
     "DJANGO_SECRET_KEY",
     "django-insecure-dev-only-change-in-production-7x9k2m4p",
 )
 
-DEBUG = os.environ.get("DJANGO_DEBUG", "True").lower() in ("1", "true", "yes")
+DEBUG = os.environ.get(
+    "DJANGO_DEBUG",
+    "False" if _IS_VERCEL else "True",
+).lower() in ("1", "true", "yes")
 
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,.vercel.app").split(",")
 
@@ -86,7 +91,6 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
-_IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
 _SQLITE_PATH = Path("/tmp/db.sqlite3") if _IS_VERCEL else (BASE_DIR / "db.sqlite3")
 
 DATABASES = {
@@ -151,6 +155,9 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",
     ),
+    "DEFAULT_THROTTLE_RATES": {
+        "login": "10/minute",
+    },
 }
 
 SIMPLE_JWT = {
@@ -164,5 +171,9 @@ SIMPLE_JWT = {
 JWT_ACCESS_COOKIE_NAME = "pa_access"
 JWT_REFRESH_COOKIE_NAME = "pa_refresh"
 JWT_REMEMBER_COOKIE_NAME = "pa_remember"
-JWT_COOKIE_SECURE = not DEBUG
-JWT_COOKIE_SAMESITE = "None" if not DEBUG else "Lax"
+JWT_COOKIE_SECURE = _IS_VERCEL or (not DEBUG)
+JWT_COOKIE_SAMESITE = "Lax"
+
+X_FRAME_OPTIONS = "DENY"
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"

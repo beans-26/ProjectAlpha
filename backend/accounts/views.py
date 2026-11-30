@@ -5,10 +5,11 @@ from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
 from rest_framework import permissions, status
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
-from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.tokens import RefreshToken, UntypedToken
 
 from .serializers import (
     AdminCreateUserSerializer,
@@ -79,6 +80,8 @@ class LoginView(APIView):
 
     authentication_classes = ()
     permission_classes = (permissions.AllowAny,)
+    throttle_classes = () if settings.TESTING else (ScopedRateThrottle,)
+    throttle_scope = "login"
 
     def get_authenticate_header(self, request):
         return "Bearer"
@@ -128,8 +131,18 @@ class CookieTokenRefreshView(APIView):
 
         serializer = TokenRefreshSerializer(data={"refresh": raw_refresh})
         try:
+            token_payload = UntypedToken(raw_refresh)
+            user_id = token_payload.get("user_id")
+            username = token_payload.get("username")
+            target_user = None
+            if user_id:
+                target_user = User.objects.filter(pk=user_id).first()
+            if target_user is None and username:
+                target_user = User.objects.filter(username=username).first()
+            if target_user is None or not target_user.is_active:
+                raise InvalidToken("User account is disabled or no longer exists.")
             serializer.is_valid(raise_exception=True)
-        except (TokenError, InvalidToken) as exc:
+        except (TokenError, InvalidToken):
             response = Response(
                 {"detail": "Session expired. Please sign in again."},
                 status=status.HTTP_401_UNAUTHORIZED,

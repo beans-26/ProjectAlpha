@@ -28,7 +28,10 @@ def _sheet_xml(rows):
             if isinstance(val, (int, float)) and not isinstance(val, bool):
                 lines.append(f'<c r="{ref}"><v>{val}</v></c>')
             else:
-                text = escape(str(val if val is not None else ""))
+                raw_text = str(val if val is not None else "")
+                if raw_text and raw_text[0] in ("=", "+", "-", "@", "\t", "\r"):
+                    raw_text = f"'{raw_text}"
+                text = escape(raw_text)
                 lines.append(
                     f'<c r="{ref}" t="inlineStr"><is><t>{text}</t></is></c>'
                 )
@@ -39,56 +42,39 @@ def _sheet_xml(rows):
 
 
 def build_sales_report_xlsx(report):
-    """Generate a genuine .xlsx workbook bytes buffer for the given sales report dict."""
-    period = report["period"]
-    comp = report["comparison"]
+    """Generate a simple .xlsx workbook showing Daily, Weekly, and Monthly sales."""
+    overview = report.get("overview") or {}
+    daily = overview.get("daily") or report["period"]
+    weekly = overview.get("weekly") or report["period"]
+    monthly = overview.get("monthly") or report["period"]
 
     rows = [
         ["Hotdog ni Besh POS - Sales Report"],
-        ["Primary Period", f"{period['start_date']} to {period['end_date']}"],
-        ["Comparison Period", f"{comp['start_date']} to {comp['end_date']}"],
+        ["Generated Date", daily["end_date"]],
         [],
-        ["Summary Metric", "Current Period", "Comparison Period", "Change", "Change (%)"],
+        ["Period", "Date Range", "Orders", "Units Sold", "Total Sales (PHP)"],
         [
-            "Total Sales (PHP)",
-            period["total_sales"],
-            comp["total_sales"],
-            comp["sales_delta"],
-            f"{comp['sales_delta_pct']}%",
+            "Daily Sales (Today)",
+            daily["start_date"],
+            daily["transactions_count"],
+            daily["units_sold"],
+            daily["total_sales"],
         ],
         [
-            "Completed Transactions",
-            period["transactions_count"],
-            comp["transactions_count"],
-            comp["transactions_delta"],
-            f"{comp['transactions_delta_pct']}%",
+            "Weekly Sales (7 Days)",
+            f"{weekly['start_date']} to {weekly['end_date']}",
+            weekly["transactions_count"],
+            weekly["units_sold"],
+            weekly["total_sales"],
         ],
         [
-            "Units Sold",
-            period["units_sold"],
-            comp["units_sold"],
-            comp["units_delta"],
-            f"{comp['units_delta_pct']}%",
+            "Monthly Sales (30 Days)",
+            f"{monthly['start_date']} to {monthly['end_date']}",
+            monthly["transactions_count"],
+            monthly["units_sold"],
+            monthly["total_sales"],
         ],
-        [
-            "Average Ticket (PHP)",
-            period["average_ticket"],
-            comp["average_ticket"],
-            round(period["average_ticket"] - comp["average_ticket"], 2),
-            "",
-        ],
-        [],
-        ["Payment Method Breakdown"],
-        ["Method", "Transactions", "Total Sales (PHP)"],
     ]
-    for pm in period["payment_breakdown"]:
-        rows.append([pm["label"], pm["count"], pm["total"]])
-
-    rows.append([])
-    rows.append(["Daily Sales Breakdown"])
-    rows.append(["Date", "Transactions", "Units Sold", "Total Sales (PHP)"])
-    for day in period["daily_breakdown"]:
-        rows.append([day["date"], day["transactions"], day["units_sold"], day["total_sales"]])
 
     content_types = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -152,39 +138,35 @@ def _pdf_escape(text):
 
 
 def build_sales_report_pdf(report):
-    """Generate a clean multi-page PDF 1.4 document bytes buffer for the given sales report."""
-    period = report["period"]
-    comp = report["comparison"]
+    """Generate a simple PDF 1.4 document showing Daily, Weekly, and Monthly sales."""
+    overview = report.get("overview") or {}
+    daily = overview.get("daily") or report["period"]
+    weekly = overview.get("weekly") or report["period"]
+    monthly = overview.get("monthly") or report["period"]
 
     lines = [
         ("title", "Hotdog ni Besh POS - Sales Report"),
-        ("sub", f"Primary Period: {period['start_date']} to {period['end_date']}"),
-        ("sub", f"Comparison Period: {comp['start_date']} to {comp['end_date']}"),
+        ("sub", f"Generated: {daily['end_date']}"),
         ("blank", ""),
-        ("heading", "Period Comparison Summary"),
-        ("body", f"Total Sales:       PHP {period['total_sales']:,.2f}   (Prev: PHP {comp['total_sales']:,.2f} | Delta: {comp['sales_delta']:+,.2f}, {comp['sales_delta_pct']:+.1f}%)"),
-        ("body", f"Transactions:      {period['transactions_count']}   (Prev: {comp['transactions_count']} | Delta: {comp['transactions_delta']:+d}, {comp['transactions_delta_pct']:+.1f}%)"),
-        ("body", f"Units Sold:        {period['units_sold']}   (Prev: {comp['units_sold']} | Delta: {comp['units_delta']:+d}, {comp['units_delta_pct']:+.1f}%)"),
-        ("body", f"Average Ticket:    PHP {period['average_ticket']:,.2f}   (Prev: PHP {comp['average_ticket']:,.2f})"),
+        ("heading", "Daily, Weekly & Monthly Sales Summary"),
+        ("body", "Period                    Orders    Units    Total Sales"),
+        ("body", "--------------------------------------------------------"),
+        (
+            "body",
+            f"Daily (Today)             {daily['transactions_count']:>6}   {daily['units_sold']:>6}   PHP {daily['total_sales']:>10,.2f}",
+        ),
+        (
+            "body",
+            f"Weekly (Last 7 Days)      {weekly['transactions_count']:>6}   {weekly['units_sold']:>6}   PHP {weekly['total_sales']:>10,.2f}",
+        ),
+        (
+            "body",
+            f"Monthly (Last 30 Days)    {monthly['transactions_count']:>6}   {monthly['units_sold']:>6}   PHP {monthly['total_sales']:>10,.2f}",
+        ),
         ("blank", ""),
-        ("heading", "Payment Method Breakdown"),
+        ("sub", f"Weekly Range:  {weekly['start_date']} to {weekly['end_date']}"),
+        ("sub", f"Monthly Range: {monthly['start_date']} to {monthly['end_date']}"),
     ]
-    for pm in period["payment_breakdown"]:
-        lines.append(
-            ("body", f"  - {pm['label']:<14} {pm['count']:>4} txns   PHP {pm['total']:,.2f}")
-        )
-
-    lines.append(("blank", ""))
-    lines.append(("heading", "Daily Breakdown"))
-    lines.append(("body", "Date          Transactions   Units Sold   Total Sales"))
-    lines.append(("body", "--------------------------------------------------------"))
-    for day in period["daily_breakdown"]:
-        lines.append(
-            (
-                "body",
-                f"{day['date']}    {day['transactions']:>12}   {day['units_sold']:>10}   PHP {day['total_sales']:>10,.2f}",
-            )
-        )
 
     # Paginate lines into pages (max ~46 lines per US Letter page)
     pages_lines = []

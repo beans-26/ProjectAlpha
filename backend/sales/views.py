@@ -157,7 +157,7 @@ class ProductDetailView(APIView):
 class DashboardSummaryView(APIView):
     """Return daily, weekly, monthly, and annual sales, best sellers, and recent orders."""
 
-    permission_classes = (permissions.IsAuthenticated,)
+    permission_classes = (permissions.IsAdminUser,)
 
     def get(self, request):
         refresh_transactions_from_mongo()
@@ -493,7 +493,7 @@ class OrderQueueStatusView(APIView):
 class ProductAnalyticsView(APIView):
     """GET — Return best-selling products, least-selling products, and total units sold."""
 
-    permission_classes = (permissions.IsAuthenticated,)
+    permission_classes = (permissions.IsAdminUser,)
 
     def get(self, request):
         completed_filter = Q(
@@ -699,7 +699,7 @@ def _build_sales_report(start_date, end_date, comp_start, comp_end):
 class SalesReportView(APIView):
     """GET — Filter sales reports by date range and compare against another period."""
 
-    permission_classes = (permissions.IsAuthenticated,)
+    permission_classes = (permissions.IsAdminUser,)
 
     def get(self, request):
         refresh_transactions_from_mongo()
@@ -717,7 +717,7 @@ class SalesReportView(APIView):
 class SalesReportExportView(APIView):
     """GET — Export filtered & compared sales report to Excel (.xlsx) or PDF (.pdf)."""
 
-    permission_classes = (permissions.IsAuthenticated,)
+    permission_classes = (permissions.IsAdminUser,)
 
     def get(self, request):
         refresh_transactions_from_mongo()
@@ -728,6 +728,12 @@ class SalesReportExportView(APIView):
             return Response({"detail": err}, status=status.HTTP_400_BAD_REQUEST)
 
         report = _build_sales_report(start_date, end_date, comp_start, comp_end)
+        today = timezone.localdate()
+        report["overview"] = {
+            "daily": _summarize_period(today, today),
+            "weekly": _summarize_period(today - timedelta(days=6), today),
+            "monthly": _summarize_period(today - timedelta(days=29), today),
+        }
         fmt = (request.query_params.get("export_format") or "excel").strip().lower()
         filename_base = f"sales-report-{start_date.isoformat()}-to-{end_date.isoformat()}"
 
