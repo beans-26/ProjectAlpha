@@ -51,7 +51,11 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "").strip()
 if not SECRET_KEY:
     if IS_VERCEL:
         raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set in the Vercel environment.")
-    SECRET_KEY = "django-insecure-dev-only-change-in-production-7x9k2m4p"
+    # Local development only: a random key per run (sessions reset on restart).
+    # Never a fixed value in source code.
+    import secrets as _secrets
+
+    SECRET_KEY = _secrets.token_urlsafe(50)
 
 DEBUG = os.environ.get(
     "DJANGO_DEBUG",
