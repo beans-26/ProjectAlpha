@@ -51,10 +51,11 @@ export default function SettingsPage({ user }) {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      setNotice({
-        type: "success",
-        text: result?.detail || "Password updated successfully.",
-      });
+      window.dispatchEvent(
+        new CustomEvent("app-toast", {
+          detail: { message: result?.detail || "Password updated successfully." },
+        })
+      );
     } catch (err) {
       if (err instanceof ApiError && err.fieldErrors) {
         setFieldErrors(err.fieldErrors);

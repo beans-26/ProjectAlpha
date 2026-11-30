@@ -180,6 +180,12 @@ function SalesReportTab() {
 
   useEffect(() => {
     loadReport();
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadReport();
+      }
+    }, 5000);
+    return () => clearInterval(intervalId);
   }, [loadReport]);
 
   function applyPreset(daysBack) {
@@ -268,18 +274,18 @@ function SalesReportTab() {
               onChange={(e) => setEndDate(e.target.value)}
             />
           </div>
+        </div>
 
-          <div className="report-presets">
-            <button type="button" className="btn-mini" onClick={() => applyPreset(1)}>
-              Today
-            </button>
-            <button type="button" className="btn-mini" onClick={() => applyPreset(7)}>
-              Last 7 Days
-            </button>
-            <button type="button" className="btn-mini" onClick={() => applyPreset(30)}>
-              Last 30 Days
-            </button>
-          </div>
+        <div className="report-presets">
+          <button type="button" className="btn-mini" onClick={() => applyPreset(1)}>
+            Today
+          </button>
+          <button type="button" className="btn-mini" onClick={() => applyPreset(7)}>
+            Last 7 Days
+          </button>
+          <button type="button" className="btn-mini" onClick={() => applyPreset(30)}>
+            Last 30 Days
+          </button>
         </div>
 
         <div className="report-compare-bar">
@@ -474,6 +480,12 @@ function ProductAnalyticsTab() {
 
   useEffect(() => {
     loadAnalytics();
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadAnalytics();
+      }
+    }, 5000);
+    return () => clearInterval(intervalId);
   }, [loadAnalytics]);
 
   if (loading && !data) {
@@ -618,14 +630,6 @@ function ProductAnalyticsTab() {
             <h3>Products Sold Breakdown</h3>
             <p className="muted">Complete unit volume and revenue per product</p>
           </div>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={loadAnalytics}
-            disabled={loading}
-          >
-            {loading ? "Refreshing..." : "Refresh"}
-          </button>
         </div>
         <div className="table-wrap">
           <table className="users-table">

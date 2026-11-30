@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, submitCheckout } from "../api/auth.js";
 
 function formatCurrency(value) {
@@ -9,6 +9,7 @@ function formatCurrency(value) {
 }
 
 export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, onConfirmed }) {
+  const cashInputRef = useRef(null);
   const [customerName, setCustomerName] = useState("");
   const [amountTendered, setAmountTendered] = useState("");
   const [confirmingStep, setConfirmingStep] = useState(false);
@@ -40,7 +41,10 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
 
   if (!isOpen) return null;
 
-  const isCustomerNameValid = customerName.trim().length > 0;
+  const isCustomerNameValid =
+    customerName.trim().length > 0 &&
+    /^[a-zA-Z\s.'-]+$/.test(customerName.trim()) &&
+    /[a-zA-Z]/.test(customerName.trim());
   const parsedTendered = Number(amountTendered);
   const isCashValid =
     amountTendered !== "" &&
@@ -76,7 +80,7 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
     setError("");
 
     if (!isCustomerNameValid) {
-      setError("Please enter the customer's name.");
+      setError("Please enter a valid customer name (letters only).");
       return;
     }
 
@@ -225,7 +229,17 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
                     type="text"
                     className="input"
                     value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
+                    onChange={(e) => {
+                      const cleaned = e.target.value.replace(/[^a-zA-Z\s.'-]/g, "");
+                      setCustomerName(cleaned);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        cashInputRef.current?.focus();
+                      }
+                    }}
+                    enterKeyHint="next"
                     placeholder="e.g. Juan Dela Cruz"
                     disabled={submitting}
                     required
@@ -238,15 +252,21 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
                     Cash Received (PHP)
                   </label>
                   <input
+                    ref={cashInputRef}
                     id="cash-tendered-input"
-                    type="number"
-                    step="any"
-                    min="0"
+                    type="text"
+                    inputMode="decimal"
+                    pattern="[0-9]*[.]?[0-9]*"
+                    autoComplete="off"
                     className={`input ${!isCashValid && amountTendered !== "" && amountTendered !== "0" ? "has-error" : ""}`}
                     value={amountTendered}
-                    onChange={(e) => setAmountTendered(e.target.value)}
+                    onChange={(e) => {
+                      const cleaned = e.target.value
+                        .replace(/[^0-9.]/g, "")
+                        .replace(/(\..*)\./g, "$1");
+                      setAmountTendered(cleaned);
+                    }}
                     onFocus={(e) => e.target.select()}
-                    onWheel={(e) => e.currentTarget.blur()}
                     disabled={submitting}
                   />
                 </div>

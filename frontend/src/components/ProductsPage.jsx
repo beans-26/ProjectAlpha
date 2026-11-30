@@ -112,12 +112,15 @@ export default function ProductsPage({ user }) {
   async function handleSaved(savedProduct, wasEditing) {
     setModalOpen(false);
     setEditingProduct(null);
-    setNotice({
-      type: "info",
-      text: wasEditing
-        ? `Updated "${savedProduct.name}".`
-        : `Added "${savedProduct.name}" to the catalog.`,
-    });
+    window.dispatchEvent(
+      new CustomEvent("app-toast", {
+        detail: {
+          message: wasEditing
+            ? `Updated "${savedProduct.name}".`
+            : `Added "${savedProduct.name}" to the catalog.`,
+        },
+      })
+    );
     await loadProducts();
   }
 
@@ -133,10 +136,13 @@ export default function ProductsPage({ user }) {
       setProducts((prev) =>
         prev.map((p) => (p.id === product.id ? { ...p, ...updated } : p))
       );
-      setNotice({
-        type: "info",
-        text: `"${product.name}" marked as ${nextAvailable ? "Available" : "Unavailable"}.`,
-      });
+      window.dispatchEvent(
+        new CustomEvent("app-toast", {
+          detail: {
+            message: `"${product.name}" marked as ${nextAvailable ? "Available" : "Unavailable"}.`,
+          },
+        })
+      );
       await loadProducts();
     } catch (err) {
       setNotice({
@@ -153,10 +159,13 @@ export default function ProductsPage({ user }) {
     setNotice({ type: "", text: "" });
     try {
       await updateProduct(product.id, { is_active: nextActive, is_available: nextActive });
-      setNotice({
-        type: "info",
-        text: `"${product.name}" marked as ${nextActive ? "Available" : "Unavailable"}.`,
-      });
+      window.dispatchEvent(
+        new CustomEvent("app-toast", {
+          detail: {
+            message: `"${product.name}" marked as ${nextActive ? "Available" : "Unavailable"}.`,
+          },
+        })
+      );
       await loadProducts();
     } catch (err) {
       setNotice({
@@ -177,43 +186,34 @@ export default function ProductsPage({ user }) {
   return (
     <div className="dashboard-page">
       <section className="panel">
-        <div className="panel-header">
-          <div>
+        <div className="products-panel-header">
+          <div className="products-panel-top">
             <h2>Product Catalog</h2>
-            <p className="muted">
-              Browse products, filter by status, and manage availability
-            </p>
-          </div>
-          <div className="topbar-actions">
-            <select
-              className="input filter-select"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              aria-label="Filter by availability"
-            >
-              <option value="">All Statuses</option>
-              <option value="available">Available</option>
-              <option value="unavailable">Unavailable</option>
-            </select>
-            {hasActiveFilters && (
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={handleClearFilters}
+            <div className="products-header-actions">
+              <select
+                className="input products-status-select"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                aria-label="Filter by availability"
               >
-                Clear
-              </button>
-            )}
-            {isAdmin && (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={openAddModal}
-              >
-                + Add Product
-              </button>
-            )}
+                <option value="">All Statuses</option>
+                <option value="available">Available</option>
+                <option value="unavailable">Unavailable</option>
+              </select>
+              {isAdmin && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={openAddModal}
+                >
+                  + Add Product
+                </button>
+              )}
+            </div>
           </div>
+          <p className="muted">
+            Browse products, filter by status, and manage availability
+          </p>
         </div>
 
         <div className="product-stats-grid">
@@ -304,21 +304,12 @@ export default function ProductsPage({ user }) {
                   </div>
 
                   <div className="product-card-body">
-                    <div className="product-card-top">
-                      <span className="product-category-chip">{item.category}</span>
-                      <span className="product-sku">{item.sku}</span>
-                    </div>
-
                     <div className="product-title-row">
                       <h3 className="product-title">{item.name}</h3>
                       <strong className="product-price">
                         {formatCurrency(item.price)}
                       </strong>
                     </div>
-
-                    <p className="product-desc">
-                      {item.description || "No description provided."}
-                    </p>
 
                     <div className="product-meta-row">
                       <span>Sold: {item.units_sold || 0}</span>

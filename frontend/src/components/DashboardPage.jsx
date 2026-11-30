@@ -29,6 +29,12 @@ export default function DashboardPage() {
 
   useEffect(() => {
     loadSummary();
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadSummary();
+      }
+    }, 5000);
+    return () => clearInterval(intervalId);
   }, [loadSummary]);
 
   if (loading && !data) {
@@ -198,14 +204,6 @@ export default function DashboardPage() {
             <h2>Recent Transactions</h2>
             <p className="muted">Latest completed and refunded POS orders</p>
           </div>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={loadSummary}
-            disabled={loading}
-          >
-            {loading ? "Refreshing..." : "Refresh"}
-          </button>
         </div>
 
         <div className="mobile-txn-list">
@@ -223,11 +221,13 @@ export default function DashboardPage() {
                     {txn.cashier_display} ·{" "}
                     <span className="capitalize">{txn.payment_method}</span> ·{" "}
                     {txn.items_count} {txn.items_count === 1 ? "item" : "items"} ·{" "}
-                    {new Date(txn.created_at).toLocaleString([], {
+                    {new Date(txn.created_at).toLocaleString("en-PH", {
+                      timeZone: "Asia/Manila",
                       month: "numeric",
                       day: "numeric",
                       hour: "numeric",
                       minute: "2-digit",
+                      hour12: true,
                     })}
                   </span>
                   <span
@@ -272,7 +272,11 @@ export default function DashboardPage() {
                     <td>{txn.cashier_display}</td>
                     <td className="capitalize">{txn.payment_method}</td>
                     <td>{txn.items_count}</td>
-                    <td>{new Date(txn.created_at).toLocaleString()}</td>
+                    <td>
+                      {new Date(txn.created_at).toLocaleString("en-PH", {
+                        timeZone: "Asia/Manila",
+                      })}
+                    </td>
                     <td>
                       <span
                         className={`tag ${

@@ -41,7 +41,11 @@ export default function ReceiptPage({
           </div>
           <div className="receipt-meta-row">
             <span>Date &amp; Time</span>
-            <strong>{new Date(receipt.created_at).toLocaleString()}</strong>
+            <strong>
+              {new Date(receipt.created_at).toLocaleString("en-PH", {
+                timeZone: "Asia/Manila",
+              })}
+            </strong>
           </div>
           <div className="receipt-meta-row">
             <span>Payment Method</span>

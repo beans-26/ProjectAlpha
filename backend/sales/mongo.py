@@ -308,6 +308,9 @@ def restore_from_mongo() -> dict:
             if doc.get("cashier_name"):
                 cashier = User.objects.filter(username=doc["cashier_name"]).first()
             created_at = doc.get("created_at") or timezone.now()
+            if timezone.is_naive(created_at):
+                from datetime import timezone as dt_timezone
+                created_at = timezone.make_aware(created_at, dt_timezone.utc)
             txn, created = Transaction.objects.update_or_create(
                 reference=ref,
                 defaults={
@@ -327,22 +330,25 @@ def restore_from_mongo() -> dict:
                     "created_at": created_at,
                 },
             )
-            if created or txn.items.count() == 0:
-                txn.items.all().delete()
-                for item in doc.get("items") or []:
+            txn.items.all().delete()
+            for item in doc.get("items") or []:
+                prod = None
+                if item.get("sku"):
+                    prod = Product.objects.filter(sku=item["sku"]).first()
+                if prod is None and item.get("product_name"):
+                    prod = Product.objects.filter(name__iexact=item["product_name"]).first()
+                if prod is None:
                     prod = product_map.get(item.get("product_id"))
-                    if prod is None and item.get("sku"):
-                        prod = Product.objects.filter(sku=item["sku"]).first()
-                    if prod is None:
-                        continue
-                    TransactionItem.objects.create(
-                        transaction=txn,
-                        product=prod,
-                        variant_name=item.get("variant_name", ""),
-                        quantity=int(item.get("quantity", 1)),
-                        unit_price=Decimal(str(item.get("unit_price", 0))),
-                        line_total=Decimal(str(item.get("line_total", 0))),
-                    )
+                if prod is None:
+                    continue
+                TransactionItem.objects.create(
+                    transaction=txn,
+                    product=prod,
+                    variant_name=item.get("variant_name", ""),
+                    quantity=int(item.get("quantity", 1)),
+                    unit_price=Decimal(str(item.get("unit_price", 0))),
+                    line_total=Decimal(str(item.get("line_total", 0))),
+                )
             transactions_count += 1
 
         return {
@@ -437,6 +443,9 @@ def refresh_transactions_from_mongo() -> None:
             if doc.get("cashier_name"):
                 cashier = User.objects.filter(username=doc["cashier_name"]).first()
             created_at = doc.get("created_at") or timezone.now()
+            if timezone.is_naive(created_at):
+                from datetime import timezone as dt_timezone
+                created_at = timezone.make_aware(created_at, dt_timezone.utc)
             txn, created = Transaction.objects.update_or_create(
                 reference=ref,
                 defaults={
@@ -462,6 +471,8 @@ def refresh_transactions_from_mongo() -> None:
                     prod = None
                     if item.get("sku"):
                         prod = Product.objects.filter(sku=item["sku"]).first()
+                    if prod is None and item.get("product_name"):
+                        prod = Product.objects.filter(name__iexact=item["product_name"]).first()
                     if prod is None and item.get("product_id"):
                         prod = Product.objects.filter(id=item["product_id"]).first()
                     if prod is None:

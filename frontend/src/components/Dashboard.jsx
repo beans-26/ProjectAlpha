@@ -27,8 +27,14 @@ export default function UserManagementPanel({ user }) {
   const [newPassword, setNewPassword] = useState("");
   const [createErrors, setCreateErrors] = useState({});
 
-  const loadDirectory = useCallback(async () => {
-    setLoading(true);
+  const [passwordTarget, setPasswordTarget] = useState(null);
+  const [resetPassword, setResetPassword] = useState("");
+  const [resetConfirm, setResetConfirm] = useState("");
+  const [resetError, setResetError] = useState("");
+  const [resetSaving, setResetSaving] = useState(false);
+
+  const loadDirectory = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const data = await fetchAdminUsers();
       setUsers(data.users || []);
@@ -36,17 +42,25 @@ export default function UserManagementPanel({ user }) {
         data.stats || { total: 0, active: 0, admins: 0, cashiers: 0 }
       );
     } catch (err) {
-      setNotice({
-        type: "error",
-        text: err.message || "Failed to load user directory.",
-      });
+      if (!silent) {
+        setNotice({
+          type: "error",
+          text: err.message || "Failed to load user directory.",
+        });
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     loadDirectory();
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadDirectory({ silent: true });
+      }
+    }, 5000);
+    return () => clearInterval(intervalId);
   }, [loadDirectory]);
 
   async function handleToggle(targetUser, field) {
@@ -55,10 +69,11 @@ export default function UserManagementPanel({ user }) {
     try {
       await updateAdminUser(targetUser.id, { [field]: !targetUser[field] });
       await loadDirectory();
-      setNotice({
-        type: "info",
-        text: `Updated @${targetUser.username}.`,
-      });
+      window.dispatchEvent(
+        new CustomEvent("app-toast", {
+          detail: { message: `Updated @${targetUser.username}.` },
+        })
+      );
     } catch (err) {
       setNotice({
         type: "error",
@@ -66,6 +81,42 @@ export default function UserManagementPanel({ user }) {
       });
     } finally {
       setBusyId(null);
+    }
+  }
+
+  function openPasswordModal(targetUser) {
+    setPasswordTarget(targetUser);
+    setResetPassword("");
+    setResetConfirm("");
+    setResetError("");
+  }
+
+  async function handleResetPasswordSubmit(event) {
+    event.preventDefault();
+    setResetError("");
+    if (resetPassword.length < 6) {
+      setResetError("Password must be at least 6 characters.");
+      return;
+    }
+    if (resetPassword !== resetConfirm) {
+      setResetError("Passwords do not match.");
+      return;
+    }
+    setResetSaving(true);
+    try {
+      await updateAdminUser(passwordTarget.id, { new_password: resetPassword });
+      window.dispatchEvent(
+        new CustomEvent("app-toast", {
+          detail: { message: `Password updated for @${passwordTarget.username}.` },
+        })
+      );
+      setPasswordTarget(null);
+      setResetPassword("");
+      setResetConfirm("");
+    } catch (err) {
+      setResetError(err.message || "Failed to update password.");
+    } finally {
+      setResetSaving(false);
     }
   }
 
@@ -96,10 +147,11 @@ export default function UserManagementPanel({ user }) {
       setNewLastName("");
       setNewPassword("");
       setShowCreate(false);
-      setNotice({
-        type: "info",
-        text: "New cashier account created.",
-      });
+      window.dispatchEvent(
+        new CustomEvent("app-toast", {
+          detail: { message: "New cashier account created." },
+        })
+      );
       await loadDirectory();
     } catch (err) {
       if (err instanceof ApiError) {
@@ -133,14 +185,6 @@ export default function UserManagementPanel({ user }) {
               onClick={() => setShowCreate((prev) => !prev)}
             >
               {showCreate ? "Close form" : "+ New cashier"}
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={loadDirectory}
-              disabled={loading}
-            >
-              Refresh
             </button>
           </div>
         </div>
@@ -258,14 +302,24 @@ export default function UserManagementPanel({ user }) {
                         ? new Date(item.date_joined).toLocaleDateString()
                         : "—"}
                     </span>
-                    <button
-                      type="button"
-                      className="btn-mini"
-                      disabled={isSelf || isBusy}
-                      onClick={() => handleToggle(item, "is_active")}
-                    >
-                      {item.is_active ? "Disable" : "Activate"}
-                    </button>
+                    <div className="row-actions">
+                      <button
+                        type="button"
+                        className="btn-mini"
+                        disabled={isSelf || isBusy}
+                        onClick={() => openPasswordModal(item)}
+                      >
+                        Change Password
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-mini"
+                        disabled={isSelf || isBusy}
+                        onClick={() => handleToggle(item, "is_active")}
+                      >
+                        {item.is_active ? "Disable" : "Activate"}
+                      </button>
+                    </div>
                   </div>
                 </div>
               );
@@ -331,6 +385,14 @@ export default function UserManagementPanel({ user }) {
                             type="button"
                             className="btn-mini"
                             disabled={isSelf || isBusy}
+                            onClick={() => openPasswordModal(item)}
+                          >
+                            Change Password
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-mini"
+                            disabled={isSelf || isBusy}
                             onClick={() => handleToggle(item, "is_active")}
                           >
                             {item.is_active ? "Disable" : "Activate"}
@@ -345,6 +407,80 @@ export default function UserManagementPanel({ user }) {
           </table>
         </div>
       </div>
+
+      {passwordTarget && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reset-pw-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !resetSaving) {
+              setPasswordTarget(null);
+            }
+          }}
+        >
+          <div className="modal-card modal-card-sm">
+            <div className="modal-header">
+              <div>
+                <h2 id="reset-pw-title">Change Password</h2>
+                <p className="muted">Set a new password for @{passwordTarget.username}</p>
+              </div>
+              <button
+                type="button"
+                className="modal-close"
+                onClick={() => setPasswordTarget(null)}
+                disabled={resetSaving}
+                aria-label="Close password modal"
+              >
+                ×
+              </button>
+            </div>
+
+            {resetError && <div className="alert alert-error">{resetError}</div>}
+
+            <form className="auth-form" onSubmit={handleResetPasswordSubmit} noValidate>
+              <div className="field">
+                <label htmlFor="admin-reset-pw">New Password</label>
+                <PasswordInput
+                  id="admin-reset-pw"
+                  value={resetPassword}
+                  onChange={(e) => setResetPassword(e.target.value)}
+                  placeholder="At least 6 characters"
+                  disabled={resetSaving}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="admin-reset-pw-confirm">Confirm New Password</label>
+                <PasswordInput
+                  id="admin-reset-pw-confirm"
+                  value={resetConfirm}
+                  onChange={(e) => setResetConfirm(e.target.value)}
+                  placeholder="Re-enter new password"
+                  disabled={resetSaving}
+                />
+              </div>
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setPasswordTarget(null)}
+                  disabled={resetSaving}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={resetSaving}
+                >
+                  {resetSaving ? "Saving..." : "Update Password"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

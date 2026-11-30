@@ -77,7 +77,11 @@ def clear_auth_cookies(response):
 class LoginView(APIView):
     """Verify credentials, issue HttpOnly JWT cookies, and return role redirect target."""
 
+    authentication_classes = ()
     permission_classes = (permissions.AllowAny,)
+
+    def get_authenticate_header(self, request):
+        return "Bearer"
 
     def post(self, request):
         serializer = LoginSerializer(data=request.data, context={"request": request})
@@ -86,6 +90,7 @@ class LoginView(APIView):
         user = serializer.validated_data["user"]
         remember = serializer.validated_data.get("remember", True)
         refresh = RefreshToken.for_user(user)
+        refresh["username"] = user.username
         role = resolve_user_role(user)
 
         response = Response(
@@ -108,6 +113,7 @@ class LoginView(APIView):
 class CookieTokenRefreshView(APIView):
     """Rotate refresh token from HttpOnly cookie (or body) and issue a new access cookie."""
 
+    authentication_classes = ()
     permission_classes = (permissions.AllowAny,)
 
     def post(self, request):

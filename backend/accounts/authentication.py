@@ -2,10 +2,22 @@
 
 from django.conf import settings
 from rest_framework_simplejwt.authentication import JWTAuthentication
+from rest_framework_simplejwt.exceptions import AuthenticationFailed
 
 
 class CookieJWTAuthentication(JWTAuthentication):
     """Authenticate using Authorization header first, falling back to HttpOnly cookie."""
+
+    def get_user(self, validated_token):
+        try:
+            return super().get_user(validated_token)
+        except AuthenticationFailed:
+            username = validated_token.get("username")
+            if username:
+                user = self.user_model.objects.filter(username=username).first()
+                if user is not None and user.is_active:
+                    return user
+            raise
 
     def authenticate(self, request):
         header = self.get_header(request)

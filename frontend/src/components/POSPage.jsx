@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { fetchProducts } from "../api/auth.js";
+import { fetchOrderQueue, fetchProducts } from "../api/auth.js";
 import PaymentModal from "./PaymentModal.jsx";
 import ReceiptPage from "./ReceiptPage.jsx";
 
@@ -33,6 +33,37 @@ export default function POSPage({ onCheckQueue }) {
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [completedReceipt, setCompletedReceipt] = useState(null);
   const [cartInView, setCartInView] = useState(false);
+  const [pendingQueueCount, setPendingQueueCount] = useState(0);
+
+  const refreshPendingQueue = useCallback(async () => {
+    try {
+      const data = await fetchOrderQueue({ status: "active" });
+      const counts = data?.counts || {};
+      setPendingQueueCount((counts.preparing || 0) + (counts.ready || 0));
+    } catch {
+      // Ignore transient errors
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshPendingQueue();
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        refreshPendingQueue();
+      }
+    }, 5000);
+    function handleCounts(event) {
+      const counts = event.detail || {};
+      setPendingQueueCount((counts.preparing || 0) + (counts.ready || 0));
+    }
+    window.addEventListener("order-queue-counts", handleCounts);
+    window.addEventListener("order-queue-updated", refreshPendingQueue);
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener("order-queue-counts", handleCounts);
+      window.removeEventListener("order-queue-updated", refreshPendingQueue);
+    };
+  }, [refreshPendingQueue]);
 
   useEffect(() => {
     try {
@@ -169,8 +200,8 @@ export default function POSPage({ onCheckQueue }) {
   return (
     <div className="pos-layout">
       <section className="panel pos-catalog-panel" aria-label="Available products">
-        <div className="panel-header">
-          <div>
+        <div className="panel-header pos-catalog-header">
+          <div className="pos-catalog-heading">
             <h2>New Sale</h2>
             <p className="muted">
               Select available products to add them to the current order
@@ -227,23 +258,19 @@ export default function POSPage({ onCheckQueue }) {
                   </div>
 
                   <div className="pos-product-body">
-                    <div className="product-card-top">
-                      <span className="product-category-chip">{product.category}</span>
-                      <span className="product-sku">{product.sku}</span>
-                    </div>
-                    <h3 className="product-title">{product.name}</h3>
-                    <div className="pos-product-footer">
+                    <div className="product-title-row">
+                      <h3 className="product-title">{product.name}</h3>
                       <strong className="product-price">
                         {formatCurrency(product.price)}
                       </strong>
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        onClick={() => addToCart(product)}
-                      >
-                        + Add
-                      </button>
                     </div>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm pos-add-btn"
+                      onClick={() => addToCart(product)}
+                    >
+                      + Add
+                    </button>
                   </div>
                 </article>
               );

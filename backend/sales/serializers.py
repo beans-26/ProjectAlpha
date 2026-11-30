@@ -324,6 +324,14 @@ class CheckoutSerializer(serializers.Serializer):
         max_digits=12, decimal_places=2, required=False, allow_null=True
     )
 
+    def validate_customer_name(self, value):
+        cleaned = (value or "").strip()
+        if cleaned and any(ch.isdigit() for ch in cleaned):
+            raise serializers.ValidationError(
+                "Customer name must contain letters only (no numbers)."
+            )
+        return cleaned
+
     def validate(self, attrs):
         raw_items = attrs["items"]
         merged_quantities = {}

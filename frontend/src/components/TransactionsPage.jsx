@@ -84,11 +84,65 @@ export default function TransactionsPage() {
   return (
     <div className="dashboard-page">
       <section className="panel">
-        <div className="panel-header">
-          <div>
+        <div className="txn-panel-header">
+          <div className="txn-panel-top">
             <h2>Transaction History</h2>
+            <div className="txn-header-actions">
+              <div
+                className={`txn-date-icon-btn ${dateFilter ? "is-active" : ""}`}
+                title={dateFilter ? `Filtered: ${dateFilter}` : "Filter by date"}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                  <line x1="16" y1="2" x2="16" y2="6" />
+                  <line x1="8" y1="2" x2="8" y2="6" />
+                  <line x1="3" y1="10" x2="21" y2="10" />
+                </svg>
+                <input
+                  type="date"
+                  className="txn-date-overlay-input"
+                  value={dateFilter}
+                  onChange={(e) => setDateFilter(e.target.value)}
+                  onClick={(e) => {
+                    try {
+                      e.currentTarget.showPicker?.();
+                    } catch {
+                      // Fallback to native input behavior
+                    }
+                  }}
+                  aria-label="Filter by date"
+                />
+              </div>
+
+              <select
+                className="input txn-payment-select"
+                value={paymentFilter}
+                onChange={(e) => setPaymentFilter(e.target.value)}
+                aria-label="Filter by payment method"
+              >
+                <option value="">All Payment Methods</option>
+                <option value="cash">Cash</option>
+                <option value="card">Card</option>
+                <option value="ewallet">E-Wallet</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="txn-panel-subrow">
             <p className="muted">
-              Completed POS orders — filter by date and payment method
+              {dateFilter
+                ? `Showing orders for ${dateFilter}`
+                : "Completed POS orders — filter by date and payment method"}
             </p>
           </div>
         </div>
@@ -104,38 +158,6 @@ export default function TransactionsPage() {
               {formatCurrency(summary.total_revenue)}
             </strong>
           </div>
-        </div>
-
-        <div className="product-toolbar txn-filter-toolbar">
-          <input
-            type="date"
-            className="input filter-select"
-            value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value)}
-            aria-label="Filter by date"
-          />
-
-          <select
-            className="input filter-select"
-            value={paymentFilter}
-            onChange={(e) => setPaymentFilter(e.target.value)}
-            aria-label="Filter by payment method"
-          >
-            <option value="">All Payment Methods</option>
-            <option value="cash">Cash</option>
-            <option value="card">Card</option>
-            <option value="ewallet">E-Wallet</option>
-          </select>
-
-          {hasFilters && (
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={handleClearFilters}
-            >
-              Clear Filters
-            </button>
-          )}
         </div>
 
         {error && <div className="alert alert-error">{error}</div>}
@@ -164,11 +186,13 @@ export default function TransactionsPage() {
                   <span className="muted">
                     {txn.cashier_display} · {formatPaymentLabel(txn)} ·{" "}
                     {txn.items_count} {txn.items_count === 1 ? "item" : "items"} ·{" "}
-                    {new Date(txn.created_at).toLocaleString([], {
+                    {new Date(txn.created_at).toLocaleString("en-PH", {
+                      timeZone: "Asia/Manila",
                       month: "numeric",
                       day: "numeric",
                       hour: "numeric",
                       minute: "2-digit",
+                      hour12: true,
                     })}
                   </span>
                   <button
@@ -230,7 +254,11 @@ export default function TransactionsPage() {
                     <td>{txn.cashier_display}</td>
                     <td>{formatPaymentLabel(txn)}</td>
                     <td>{txn.items_count}</td>
-                    <td>{new Date(txn.created_at).toLocaleString()}</td>
+                    <td>
+                      {new Date(txn.created_at).toLocaleString("en-PH", {
+                        timeZone: "Asia/Manila",
+                      })}
+                    </td>
                     <td>
                       <span className="tag tag-active">{txn.status}</span>
                     </td>

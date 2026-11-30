@@ -137,11 +137,22 @@ class AdminCreateUserSerializer(serializers.ModelSerializer):
 
 
 class AdminUpdateUserSerializer(serializers.ModelSerializer):
-    """Allow an authenticated admin to update user status or staff role."""
+    """Allow an authenticated admin to update user status, staff role, or password."""
+
+    new_password = serializers.CharField(
+        write_only=True,
+        required=False,
+        allow_blank=False,
+        min_length=6,
+    )
 
     class Meta:
         model = User
-        fields = ("is_staff", "is_active")
+        fields = ("is_staff", "is_active", "new_password")
+
+    def validate_new_password(self, value):
+        validate_password(value, user=self.instance)
+        return value
 
     def validate(self, attrs):
         request = self.context.get("request")
@@ -156,6 +167,14 @@ class AdminUpdateUserSerializer(serializers.ModelSerializer):
                     {"is_staff": "You cannot remove admin access from your own account."}
                 )
         return attrs
+
+    def update(self, instance, validated_data):
+        new_password = validated_data.pop("new_password", None)
+        user = super().update(instance, validated_data)
+        if new_password:
+            user.set_password(new_password)
+            user.save(update_fields=["password"])
+        return user
 
 
 class ChangePasswordSerializer(serializers.Serializer):

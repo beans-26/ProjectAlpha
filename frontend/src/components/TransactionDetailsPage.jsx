@@ -49,7 +49,9 @@ export default function TransactionDetailsPage({ transaction, onBack }) {
               Transaction {transaction.reference}
             </h2>
             <p className="muted">
-              {new Date(transaction.created_at).toLocaleString()}
+              {new Date(transaction.created_at).toLocaleString("en-PH", {
+                timeZone: "Asia/Manila",
+              })}
             </p>
           </div>
 

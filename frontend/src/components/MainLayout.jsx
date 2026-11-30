@@ -97,22 +97,32 @@ export default function MainLayout({
       if (document.visibilityState === "visible") {
         refreshQueueCount();
       }
-    }, 10000);
+    }, 5000);
     return () => clearInterval(intervalId);
   }, [refreshQueueCount]);
 
   useEffect(() => {
-    function handleQueueNotification(event) {
-      const { type, order } = event.detail || {};
-      if (!order) return;
-      const id = `${order.id}-${Date.now()}`;
-      const customer = order.customer_name || "Customer";
-      const message = `Order ${order.reference} for ${customer} has been Served!`;
+    function pushToast(message, type = "info") {
+      if (!message) return;
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       setNotifications((prev) => [...prev, { id, type, message }]);
       setTimeout(() => {
         setNotifications((prev) => prev.filter((item) => item.id !== id));
-      }, 6000);
+      }, 5000);
+    }
+
+    function handleQueueNotification(event) {
+      const { type, order } = event.detail || {};
+      if (!order) return;
+      const customer = order.customer_name || "Customer";
+      const message = `Order ${order.reference} for ${customer} has been Served!`;
+      pushToast(message, type || "served");
       refreshQueueCount();
+    }
+
+    function handleAppToast(event) {
+      const { message, type } = event.detail || {};
+      pushToast(message, type || "info");
     }
 
     function handleQueueCounts(event) {
@@ -121,10 +131,12 @@ export default function MainLayout({
     }
 
     window.addEventListener("order-queue-notify", handleQueueNotification);
+    window.addEventListener("app-toast", handleAppToast);
     window.addEventListener("order-queue-updated", refreshQueueCount);
     window.addEventListener("order-queue-counts", handleQueueCounts);
     return () => {
       window.removeEventListener("order-queue-notify", handleQueueNotification);
+      window.removeEventListener("app-toast", handleAppToast);
       window.removeEventListener("order-queue-updated", refreshQueueCount);
       window.removeEventListener("order-queue-counts", handleQueueCounts);
     };
@@ -282,6 +294,30 @@ export default function MainLayout({
               </p>
             </div>
           </div>
+          {activeSection === "pos" && (
+            <div className="topbar-actions">
+              <button
+                type="button"
+                className="pos-queue-icon-btn"
+                onClick={() => onSelectSection("queue")}
+                title={
+                  queueBadgeCount > 0
+                    ? `Order Queue (${queueBadgeCount} pending)`
+                    : "Order Queue"
+                }
+                aria-label={
+                  queueBadgeCount > 0
+                    ? `Open Order Queue, ${queueBadgeCount} pending`
+                    : "Open Order Queue"
+                }
+              >
+                {NAV_ICONS.queue}
+                {queueBadgeCount > 0 && (
+                  <span className="pos-queue-icon-badge">{queueBadgeCount}</span>
+                )}
+              </button>
+            </div>
+          )}
         </header>
 
         <main className="main-content">{children}</main>

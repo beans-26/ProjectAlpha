@@ -1,6 +1,6 @@
 """API views for product CRUD, availability management, dashboard analytics."""
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.db.models import Count, Q, Sum
@@ -35,6 +35,13 @@ def _decimal_to_float(value):
     if value is None:
         return 0.0
     return float(round(Decimal(value), 2))
+
+
+def _date_range_bounds(start_date, end_date):
+    tz = timezone.get_current_timezone()
+    start_dt = timezone.make_aware(datetime.combine(start_date, time.min), tz)
+    end_dt = timezone.make_aware(datetime.combine(end_date + timedelta(days=1), time.min), tz)
+    return start_dt, end_dt
 
 
 def _annotated_products_queryset():
@@ -153,6 +160,7 @@ class DashboardSummaryView(APIView):
     permission_classes = (permissions.IsAuthenticated,)
 
     def get(self, request):
+        refresh_transactions_from_mongo()
         now = timezone.now()
         today = timezone.localdate(now)
         week_start_date = today - timedelta(days=6)
@@ -338,6 +346,7 @@ class TransactionListView(APIView):
     permission_classes = (permissions.IsAuthenticated,)
 
     def get(self, request):
+        refresh_transactions_from_mongo()
         qs = (
             Transaction.objects.select_related("cashier")
             .filter(status=Transaction.STATUS_COMPLETED)
@@ -356,7 +365,8 @@ class TransactionListView(APIView):
                     {"detail": "Invalid date format. Expected YYYY-MM-DD."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            qs = qs.filter(created_at__date=parsed)
+            start_dt, end_dt = _date_range_bounds(parsed, parsed)
+            qs = qs.filter(created_at__gte=start_dt, created_at__lt=end_dt)
 
         payment_method = request.query_params.get("payment_method", "").strip().lower()
         if payment_method:
@@ -539,10 +549,11 @@ class ProductAnalyticsView(APIView):
 
 
 def _summarize_period(start_date, end_date):
+    start_dt, end_dt = _date_range_bounds(start_date, end_date)
     txns = Transaction.objects.filter(
         status=Transaction.STATUS_COMPLETED,
-        created_at__date__gte=start_date,
-        created_at__date__lte=end_date,
+        created_at__gte=start_dt,
+        created_at__lt=end_dt,
     )
     agg = txns.aggregate(
         total_sales=Coalesce(Sum("total_amount"), Decimal("0.00")),
@@ -550,8 +561,8 @@ def _summarize_period(start_date, end_date):
     )
     units_agg = TransactionItem.objects.filter(
         transaction__status=Transaction.STATUS_COMPLETED,
-        transaction__created_at__date__gte=start_date,
-        transaction__created_at__date__lte=end_date,
+        transaction__created_at__gte=start_dt,
+        transaction__created_at__lt=end_dt,
     ).aggregate(units_sold=Coalesce(Sum("quantity"), 0))
 
     total_sales = agg["total_sales"] or Decimal("0.00")
@@ -568,8 +579,8 @@ def _summarize_period(start_date, end_date):
 
     for item_row in TransactionItem.objects.filter(
         transaction__status=Transaction.STATUS_COMPLETED,
-        transaction__created_at__date__gte=start_date,
-        transaction__created_at__date__lte=end_date,
+        transaction__created_at__gte=start_dt,
+        transaction__created_at__lt=end_dt,
     ).values("transaction__created_at", "quantity"):
         d = timezone.localtime(item_row["transaction__created_at"]).date()
         entry = daily_map.setdefault(d, {"transactions": 0, "total_sales": Decimal("0.00"), "units_sold": 0})
@@ -691,6 +702,7 @@ class SalesReportView(APIView):
     permission_classes = (permissions.IsAuthenticated,)
 
     def get(self, request):
+        refresh_transactions_from_mongo()
         start_date, end_date, comp_start, comp_end, err = _parse_report_dates(
             request.query_params
         )
@@ -708,6 +720,7 @@ class SalesReportExportView(APIView):
     permission_classes = (permissions.IsAuthenticated,)
 
     def get(self, request):
+        refresh_transactions_from_mongo()
         start_date, end_date, comp_start, comp_end, err = _parse_report_dates(
             request.query_params
         )

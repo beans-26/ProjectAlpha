@@ -10,9 +10,11 @@ function formatCurrency(value) {
 
 function formatOrderTime(value) {
   if (!value) return "";
-  return new Date(value).toLocaleTimeString([], {
-    hour: "2-digit",
+  return new Date(value).toLocaleTimeString("en-PH", {
+    timeZone: "Asia/Manila",
+    hour: "numeric",
     minute: "2-digit",
+    hour12: true,
   });
 }
 
@@ -58,7 +60,7 @@ export default function OrderQueuePage() {
       if (document.visibilityState === "visible") {
         loadQueue({ silent: true });
       }
-    }, 10000);
+    }, 5000);
     return () => clearInterval(intervalId);
   }, [loadQueue]);
 
@@ -91,14 +93,6 @@ export default function OrderQueuePage() {
             Track pending orders and mark them as served
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
-          onClick={() => loadQueue()}
-          disabled={loading}
-        >
-          Refresh
-        </button>
       </div>
 
       <div className="queue-filter-bar" role="tablist" aria-label="Queue status filter">
