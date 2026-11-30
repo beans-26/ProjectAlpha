@@ -49,6 +49,11 @@ export default function TransactionDetailsPage({
                   Pending
                 </span>
               )}
+              {transaction.queue_status === "served" && (
+                <span className="tag tag-active" style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>
+                  Completed
+                </span>
+              )}
             </div>
             <p className="muted">
               {new Date(transaction.created_at).toLocaleString("en-PH", {
