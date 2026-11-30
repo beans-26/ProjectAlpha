@@ -219,3 +219,39 @@ class AuthEndpointsTests(APITestCase):
             format="json",
         )
         self.assertEqual(login_res.status_code, status.HTTP_200_OK)
+
+
+class SeedAndTokenSafetyTests(APITestCase):
+    """Regression tests: seeding never resets passwords; tokens bind to user id only."""
+
+    def test_seed_does_not_reset_existing_passwords(self):
+        call_command("seed_default_users", verbosity=0)
+        admin = User.objects.get(username="admin")
+        admin.set_password("ChangedPassword789!")
+        admin.save()
+
+        call_command("seed_default_users", verbosity=0)
+
+        login_url = reverse("auth-login")
+        old = self.client.post(login_url, {"username": "admin", "password": "admin"}, format="json")
+        self.assertNotEqual(old.status_code, status.HTTP_200_OK)
+        new = self.client.post(
+            login_url, {"username": "admin", "password": "ChangedPassword789!"}, format="json"
+        )
+        self.assertEqual(new.status_code, status.HTTP_200_OK)
+
+    def test_token_for_deleted_user_is_not_resolved_by_username(self):
+        password = "StrongPass123!"
+        User.objects.create_user(username="temp_cashier", password=password)
+        self.client.post(
+            reverse("auth-login"),
+            {"username": "temp_cashier", "password": password},
+            format="json",
+        )
+        User.objects.filter(username="temp_cashier").delete()
+        # Same username, different id: the old token must not authenticate as this user.
+        User.objects.create_user(
+            username="temp_cashier", password=password, is_staff=True, is_superuser=True
+        )
+        res = self.client.get(reverse("auth-me"))
+        self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)

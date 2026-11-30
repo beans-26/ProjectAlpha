@@ -42,15 +42,25 @@ async function apiFetch(path, options = {}) {
   const url = `${API_BASE}${path}`;
   const isFormData =
     typeof FormData !== "undefined" && options.body instanceof FormData;
-  const response = await fetch(url, {
-    credentials: "include",
-    cache: "no-store",
-    ...options,
-    headers: {
-      ...(isFormData ? {} : { "Content-Type": "application/json" }),
-      ...(options.headers || {}),
-    },
-  });
+  let response;
+  try {
+    response = await fetch(url, {
+      credentials: "include",
+      cache: "no-cache",
+      ...options,
+      headers: {
+        ...(isFormData ? {} : { "Content-Type": "application/json" }),
+        ...(options.headers || {}),
+      },
+    });
+  } catch (err) {
+    if (err && err.name === "AbortError") throw err;
+    // Network failure (offline, Wi-Fi drop, server unreachable): status 0.
+    throw new ApiError(
+      "Can't reach the server. Check the internet connection and try again.",
+      0
+    );
+  }
 
   let data = null;
   const contentType = response.headers.get("content-type") || "";
@@ -163,6 +173,7 @@ export async function submitCheckout({
   paymentMethod,
   amountTendered,
   customerName,
+  idempotencyKey,
 }) {
   const body = {
     items,
@@ -175,6 +186,9 @@ export async function submitCheckout({
   return authenticatedFetch("/api/sales/checkout/", {
     method: "POST",
     body: JSON.stringify(body),
+    // Same key on every retry of this checkout, so the server returns the
+    // original order instead of creating a second one.
+    headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
   });
 }
 
@@ -205,8 +219,12 @@ export async function fetchTransactions({
   search = "",
   date = "",
   paymentMethod = "",
+  limit,
+  offset,
 } = {}) {
   const params = new URLSearchParams();
+  if (limit) params.set("limit", String(limit));
+  if (offset) params.set("offset", String(offset));
   if (search.trim()) params.set("search", search.trim());
   if (date.trim()) params.set("date", date.trim());
   if (paymentMethod.trim()) params.set("payment_method", paymentMethod.trim());

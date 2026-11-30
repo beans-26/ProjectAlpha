@@ -153,8 +153,6 @@ export default function App() {
   if (!user) {
     return (
       <main className="page-shell">
-        <div className="ambient-glow ambient-glow-1" aria-hidden="true" />
-        <div className="ambient-glow ambient-glow-2" aria-hidden="true" />
 
         <section className="auth-card" aria-label="Authentication Portal">
           <div className="brand-row">
@@ -170,6 +168,23 @@ export default function App() {
               setActiveSection(nextUser?.role === "admin" ? "dashboard" : "pos");
               navigate(getRoleTarget(nextUser));
             }}
+          />
+        </section>
+      </main>
+    );
+  }
+
+  if (user.must_change_password) {
+    // Weak/default password: the server blocks everything else until it is changed.
+    return (
+      <main className="auth-shell">
+        <section className="auth-card" style={{ maxWidth: 560 }}>
+          <h2>Change your password</h2>
+          <p>Your current password is too weak (for example a default like "admin"). Set a new one to continue.</p>
+          <SettingsPage
+            user={{ ...user, role: "cashier" }}
+            forcePasswordChange
+            onPasswordChanged={() => setUser({ ...user, must_change_password: false })}
           />
         </section>
       </main>

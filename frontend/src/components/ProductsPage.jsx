@@ -1,3 +1,4 @@
+import { SkeletonProductGrid } from "./Skeleton.jsx";
 import { useCallback, useEffect, useState } from "react";
 import { fetchProducts, updateProduct } from "../api/auth.js";
 import ProductFormModal from "./ProductFormModal.jsx";
@@ -247,10 +248,7 @@ export default function ProductsPage({ user }) {
         )}
 
         {loading ? (
-          <div className="loading-state">
-            <span className="spinner spinner-lg" aria-hidden="true" />
-            <p>Loading products...</p>
-          </div>
+          <SkeletonProductGrid count={6} gridClassName="product-grid" />
         ) : products.length === 0 ? (
           <div className="empty-catalog">
             <p className="muted">
@@ -291,6 +289,8 @@ export default function ProductsPage({ user }) {
                   <div className="product-card-media">
                     {item.image_url ? (
                       <img
+                        loading="lazy"
+                        decoding="async"
                         src={item.image_url}
                         alt={item.name}
                         className="product-card-img"

@@ -9,7 +9,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from .models import Product, ProductVariant, Transaction, TransactionItem
-from .mongo import sync_product
+from .mongo import assign_global_ids, push_product
 
 
 class ProductVariantSerializer(serializers.ModelSerializer):
@@ -71,10 +71,25 @@ class ProductCreateUpdateSerializer(serializers.ModelSerializer):
                 return candidate
         return f"PRD-{uuid.uuid4().hex[:8].upper()}"
 
+    def validate_image(self, value):
+        if value is None:
+            return value
+        from .images import normalize_product_image
+
+        return normalize_product_image(value)
+
     def validate_name(self, value):
         cleaned = value.strip()
         if not cleaned:
             raise serializers.ValidationError("Product name cannot be blank.")
+        # Also stops a duplicate when a "create" is retried after a dropped connection.
+        clash = Product.objects.filter(name__iexact=cleaned, is_active=True)
+        if self.instance is not None:
+            clash = clash.exclude(pk=self.instance.pk)
+        if clash.exists():
+            raise serializers.ValidationError(
+                f'A product named "{cleaned}" already exists. Edit that one instead.'
+            )
         return cleaned
 
     def validate_category(self, value):
@@ -157,17 +172,17 @@ class ProductCreateUpdateSerializer(serializers.ModelSerializer):
             return
         product.variants.all().delete()
         if variants:
-            ProductVariant.objects.bulk_create(
-                [
-                    ProductVariant(
-                        product=product,
-                        name=v["name"],
-                        price=v["price"],
-                        sort_order=v["sort_order"],
-                    )
-                    for v in variants
-                ]
-            )
+            new_variants = [
+                ProductVariant(
+                    product=product,
+                    name=v["name"],
+                    price=v["price"],
+                    sort_order=v["sort_order"],
+                )
+                for v in variants
+            ]
+            assign_global_ids(new_variants, "variants")
+            ProductVariant.objects.bulk_create(new_variants)
 
     def create(self, validated_data):
         validated_data.pop("remove_image", None)
@@ -175,7 +190,7 @@ class ProductCreateUpdateSerializer(serializers.ModelSerializer):
         with transaction.atomic():
             product = super().create(validated_data)
             self._sync_variants(product, variants)
-        sync_product(product)
+            push_product(product)
         return product
 
     def update(self, instance, validated_data):
@@ -189,7 +204,7 @@ class ProductCreateUpdateSerializer(serializers.ModelSerializer):
                 product.image.delete(save=False)
                 product.image = None
                 product.save(update_fields=["image"])
-        sync_product(product)
+            push_product(product)
         return product
 
 
@@ -223,9 +238,15 @@ class TransactionSerializer(serializers.ModelSerializer):
 class TransactionItemSerializer(serializers.ModelSerializer):
     """Line item breakdown returned on POS receipts."""
 
-    product_id = serializers.IntegerField(source="product.id", read_only=True)
-    product_name = serializers.CharField(source="product.name", read_only=True)
-    sku = serializers.CharField(source="product.sku", read_only=True)
+    product_id = serializers.IntegerField(read_only=True)
+    product_name = serializers.SerializerMethodField()
+    sku = serializers.SerializerMethodField()
+
+    def get_product_name(self, obj):
+        return obj.product_name or obj.product.name
+
+    def get_sku(self, obj):
+        return obj.sku or obj.product.sku
 
     class Meta:
         model = TransactionItem
@@ -309,19 +330,21 @@ class CheckoutItemInputSerializer(serializers.Serializer):
 
     product_id = serializers.IntegerField(min_value=1)
     variant_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)
-    quantity = serializers.IntegerField(min_value=1)
+    # Caps stop hand-crafted requests from creating absurd orders/totals.
+    quantity = serializers.IntegerField(min_value=1, max_value=999)
 
 
 class CheckoutSerializer(serializers.Serializer):
     """Validate cart items & payment, then create a POS transaction atomically."""
 
-    items = CheckoutItemInputSerializer(many=True, allow_empty=False)
+    items = CheckoutItemInputSerializer(many=True, allow_empty=False, max_length=100)
     payment_method = serializers.ChoiceField(choices=Transaction.PAYMENT_CHOICES)
     customer_name = serializers.CharField(
         max_length=120, required=False, allow_blank=True, default=""
     )
     amount_tendered = serializers.DecimalField(
-        max_digits=12, decimal_places=2, required=False, allow_null=True
+        max_digits=12, decimal_places=2, required=False, allow_null=True,
+        min_value=Decimal("0.00"), max_value=Decimal("1000000.00"),
     )
 
     def validate_customer_name(self, value):
@@ -423,6 +446,7 @@ class CheckoutSerializer(serializers.Serializer):
         with transaction.atomic():
             txn = Transaction.objects.create(
                 reference=self._generate_reference(),
+                idempotency_key=validated_data.get("idempotency_key"),
                 cashier=cashier,
                 cashier_name=cashier_name,
                 customer_name=validated_data.get("customer_name", "").strip(),
@@ -438,6 +462,8 @@ class CheckoutSerializer(serializers.Serializer):
                 TransactionItem.objects.create(
                     transaction=txn,
                     product=product,
+                    product_name=product.name,
+                    sku=product.sku,
                     variant_name=spec.get("variant_name", ""),
                     quantity=spec["quantity"],
                     unit_price=spec["unit_price"],

@@ -7,6 +7,6 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 
 application = get_wsgi_application()
 
-from config.vercel_db import ensure_vercel_db  # noqa: E402
+from config.startup import ensure_database_ready  # noqa: E402
 
-ensure_vercel_db()
+ensure_database_ready()

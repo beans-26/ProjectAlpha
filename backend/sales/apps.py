@@ -8,4 +8,8 @@ class SalesConfig(AppConfig):
     name = "sales"
 
     def ready(self):
+        import mimetypes
+
+        # Not in every OS's MIME table (e.g. Windows); uploads are stored as WebP.
+        mimetypes.add_type("image/webp", ".webp")
         from . import signals  # noqa: F401

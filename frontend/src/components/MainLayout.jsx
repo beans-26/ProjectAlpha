@@ -86,6 +86,8 @@ export default function MainLayout({
       const data = await fetchOrderQueue({ status: "active" });
       const counts = data?.counts || {};
       setQueueBadgeCount((counts.preparing || 0) + (counts.ready || 0));
+      // Share with the Orders page so it doesn't poll the same endpoint itself.
+      window.dispatchEvent(new CustomEvent("order-queue-counts", { detail: counts }));
     } catch {
       // Ignore transient polling errors in sidebar badge
     }

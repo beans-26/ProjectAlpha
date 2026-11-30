@@ -2,6 +2,9 @@
 
 from datetime import timedelta
 import os
+
+from corsheaders.defaults import default_headers
+from django.core.exceptions import ImproperlyConfigured
 from pathlib import Path
 import sys
 
@@ -29,12 +32,30 @@ TESTING = len(sys.argv) > 1 and sys.argv[1] == "test"
 MONGODB_URI = os.environ.get("MONGODB_URI", "").strip()
 MONGODB_DB_NAME = os.environ.get("MONGODB_DB_NAME", "ProjectAlpha").strip() or "ProjectAlpha"
 
-_IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+_IS_VERCEL = IS_VERCEL
 
-SECRET_KEY = os.environ.get(
-    "DJANGO_SECRET_KEY",
-    "django-insecure-dev-only-change-in-production-7x9k2m4p",
+# MongoDB Atlas is the system of record whenever sync is enabled: always on
+# Vercel, and locally only when MONGO_SYNC=1 (so local experiments never write
+# into the production database by accident). See sales/mongo.py.
+MONGO_SYNC_ENABLED = bool(MONGODB_URI) and not TESTING and (
+    IS_VERCEL or os.environ.get("MONGO_SYNC", "").strip() == "1"
 )
+if IS_VERCEL and not MONGODB_URI:
+    raise ImproperlyConfigured(
+        "MONGODB_URI must be set on Vercel; it is the only persistent storage."
+    )
+
+# The secret key signs login tokens; the public fallback must never be used in production.
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "").strip()
+if not SECRET_KEY:
+    if IS_VERCEL:
+        raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set in the Vercel environment.")
+    # Local development only: a random key per run (sessions reset on restart).
+    # Never a fixed value in source code.
+    import secrets as _secrets
+
+    SECRET_KEY = _secrets.token_urlsafe(50)
 
 DEBUG = os.environ.get(
     "DJANGO_DEBUG",
@@ -61,12 +82,16 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    # Compress JSON for slow mobile data, and answer unchanged GETs with 304.
+    "django.middleware.gzip.GZipMiddleware",
+    "django.middleware.http.ConditionalGetMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "sales.middleware.MongoPullMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -91,12 +116,24 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
-_SQLITE_PATH = Path("/tmp/db.sqlite3") if _IS_VERCEL else (BASE_DIR / "db.sqlite3")
+# SQLite is the working database. With Atlas sync enabled it is only a
+# disposable per-instance cache, rebuilt from Atlas on startup, so it uses its
+# own file and never touches the local-dev db.sqlite3.
+if IS_VERCEL:
+    _SQLITE_PATH = Path("/tmp/db.sqlite3")
+elif MONGO_SYNC_ENABLED:
+    _SQLITE_PATH = BASE_DIR / "mongo_cache.sqlite3"
+else:
+    # SQLITE_PATH lets tests/tools run against a copy instead of the dev database.
+    _SQLITE_PATH = Path(os.environ.get("SQLITE_PATH") or BASE_DIR / "db.sqlite3")
 
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": _SQLITE_PATH,
+        # Each request is one transaction, so a failed Atlas write rolls back
+        # the local change too (see config/exceptions.py).
+        "ATOMIC_REQUESTS": True,
     }
 }
 
@@ -123,9 +160,17 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
-MEDIA_ROOT = Path("/tmp/media") if _IS_VERCEL else (BASE_DIR / "media")
-if _IS_VERCEL:
-    MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
+MEDIA_ROOT = BASE_DIR / "media"
+STORAGES = {
+    "default": {
+        "BACKEND": (
+            "sales.storage.MongoMediaStorage"
+            if MONGO_SYNC_ENABLED
+            else "django.core.files.storage.FileSystemStorage"
+        ),
+    },
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 _default_cors = "http://localhost:5173,http://127.0.0.1:5173"
@@ -143,6 +188,9 @@ CORS_ALLOWED_ORIGINS = [
     if origin.strip()
 ]
 CORS_ALLOW_CREDENTIALS = True
+# Idempotency-Key lets a retried checkout return the original order.
+CORS_ALLOW_HEADERS = (*default_headers, "idempotency-key")
+CORS_EXPOSE_HEADERS = ("Idempotent-Replayed",)
 
 CSRF_TRUSTED_ORIGINS = [
     origin for origin in CORS_ALLOWED_ORIGINS if origin.startswith("https://")
@@ -155,7 +203,13 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",
     ),
+    "EXCEPTION_HANDLER": "config.exceptions.api_exception_handler",
+    # Per-instance soft limits (cache is per serverless instance); real login
+    # brute-force protection is the Atlas-backed lockout in accounts/security.py.
+    "DEFAULT_THROTTLE_CLASSES": () if TESTING else ("rest_framework.throttling.UserRateThrottle",),
     "DEFAULT_THROTTLE_RATES": {
+        "user": "600/minute",
+        "checkout": "60/minute",
         "login": "10/minute",
     },
 }
@@ -175,5 +229,12 @@ JWT_COOKIE_SECURE = _IS_VERCEL or (not DEBUG)
 JWT_COOKIE_SAMESITE = "Lax"
 
 X_FRAME_OPTIONS = "DENY"
+
+# HTTPS hardening on Vercel (TLS ends at Vercel's proxy, which sets X-Forwarded-Proto).
+if IS_VERCEL:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_HSTS_SECONDS = 31536000
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"

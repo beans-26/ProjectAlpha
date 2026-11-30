@@ -1,3 +1,4 @@
+import { SkeletonProductGrid } from "./Skeleton.jsx";
 import { useCallback, useEffect, useState } from "react";
 import { fetchOrderQueue, fetchProducts } from "../api/auth.js";
 import PaymentModal from "./PaymentModal.jsx";
@@ -47,11 +48,7 @@ export default function POSPage({ onCheckQueue }) {
 
   useEffect(() => {
     refreshPendingQueue();
-    const intervalId = setInterval(() => {
-      if (document.visibilityState === "visible") {
-        refreshPendingQueue();
-      }
-    }, 5000);
+    // No interval here: the sidebar polls the queue and broadcasts "order-queue-counts".
     function handleCounts(event) {
       const counts = event.detail || {};
       setPendingQueueCount((counts.preparing || 0) + (counts.ready || 0));
@@ -59,7 +56,6 @@ export default function POSPage({ onCheckQueue }) {
     window.addEventListener("order-queue-counts", handleCounts);
     window.addEventListener("order-queue-updated", refreshPendingQueue);
     return () => {
-      clearInterval(intervalId);
       window.removeEventListener("order-queue-counts", handleCounts);
       window.removeEventListener("order-queue-updated", refreshPendingQueue);
     };
@@ -215,10 +211,7 @@ export default function POSPage({ onCheckQueue }) {
         {error && <div className="alert alert-error">{error}</div>}
 
         {loading ? (
-          <div className="loading-state">
-            <span className="spinner spinner-lg" aria-hidden="true" />
-            <p>Loading available products...</p>
-          </div>
+          <SkeletonProductGrid count={6} />
         ) : products.length === 0 ? (
           <div className="empty-catalog">
             <p className="muted">
@@ -234,6 +227,8 @@ export default function POSPage({ onCheckQueue }) {
                   <div className="pos-product-media">
                     {product.image_url ? (
                       <img
+                        loading="lazy"
+                        decoding="async"
                         src={product.image_url}
                         alt={product.name}
                         className="product-card-img"

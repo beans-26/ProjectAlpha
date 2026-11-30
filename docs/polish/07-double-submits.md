@@ -1,0 +1,22 @@
+# Polish audit #7: Double submits
+
+Date: 2026-11-30 · Status: **#1–#3 fixed; #4 and #6 deferred**
+
+Check: a button that triggers a write must be disabled while the write is in flight (client), **and** the server must reject a repeat of the same write (server). Client guards alone don't stop retries after a dropped connection.
+
+## Findings
+
+| # | Where | What it does today | Risk | Proposed fix | Decision |
+|---|---|---|---|---|---|
+| 1 | `backend/sales/views.py:326` `CheckoutView.post` → `backend/sales/serializers.py:418` `CheckoutSerializer.create` | Every POST creates a new order with a fresh random reference. The server cannot tell a retry from a new sale. If the connection drops or times out after the server saved the order, the cashier taps Confirm again and a **second order** is created: two kitchen tickets, inflated sales totals. Atlas write failures now return 503 (safe to retry), but a timeout *after* a successful write is still ambiguous. | **High** (money + kitchen) | Client generates an idempotency key when the payment modal opens and sends it with checkout. Server stores it on the transaction (unique). A repeat with the same key returns the **original receipt** instead of creating a new order. | **Fixed.** `Idempotency-Key` header, unique `Transaction.idempotency_key` (migration 0008), unique partial index in Atlas so it holds across instances; replay returns 200 + `Idempotent-Replayed: true`; another cashier's key gets 409. |
+| 2 | `frontend/src/api/auth.js:45` `apiFetch`, `:161` `submitCheckout` | No idempotency header is sent. A network failure throws the browser's raw `TypeError: Failed to fetch` to the screen, and the cashier can't tell whether the sale went through. | **High** (pairs with #1) | Send the key from #1. Show a plain message on network failure ("Connection lost. Tap Confirm again; you won't be charged twice."). Retrying is safe once #1 is in. | **Fixed.** `PaymentModal` keeps one key per payment attempt; network failure → status 0 with a plain message; 0/5xx at checkout says retrying is safe. |
+| 3 | `frontend/src/components/PaymentModal.jsx:78` `handleConfirm` | No `if (submitting) return` at the top. It relies on the button being disabled after a re-render. React 18 updates the button before the next tap in practice, and the two-step confirm adds friction, so a real double fire is unlikely. | Low | Add a ref-based guard (`inFlight.current`) so a second call can't start while one is running. | **Fixed.** `inFlightRef` guard. |
+| 4 | `backend/sales/views.py:101` `ProductListCreateView.post` + `frontend/src/components/ProductFormModal.jsx:355` | The Save button is disabled while saving (good). The server accepts identical products, because the SKU is auto-generated and different each time. A retry after a dropped connection creates a duplicate product. Admin-only and rare. | Low–Medium | Same idempotency-key pattern as #1, or reject an active product with the same name and category. | Deferred: admin-only and rare, and a duplicate product is easy to spot and deactivate. |
+| 5 | `backend/sales/views.py:453` `OrderQueueStatusView`, `frontend/src/components/OrderQueuePage.jsx:68` | Sets an absolute status (`served`), and the button is disabled while busy. A repeat is harmless. | None | No change | n/a |
+| 6 | `backend/accounts/serializers.py:113` user create, `frontend/src/components/Dashboard.jsx:138` | The button is disabled while creating, and the server rejects duplicate usernames. A retry after a drop shows "username already exists", which is confusing but safe. | Very low | Optional: treat "exists" on retry as success | Deferred: already safe; the message is only confusing. |
+| 7 | `frontend/src/components/ProductsPage.jsx:127` availability / active toggles, `Dashboard.jsx:66` user toggles, `SettingsPage.jsx:44` change password | They send absolute values (not "flip"), and the buttons are disabled while busy. Repeats are harmless. | None | No change | n/a |
+
+## Verification
+
+- Backend tests: same-key retry returns the original order, replay works even if the cart is no longer valid, another cashier's key gets 409, a malformed key gets 400, a key saved by another instance is found, and Atlas rejects a second order with the same key. The last two were mutation-checked (each test fails when its safeguard is removed).
+- Frontend: `vite build` passes. **Not yet tested by hand on a device.** To check: open Payment, turn Wi-Fi off, tap Confirm, turn Wi-Fi on, tap Confirm. You should get one order and the same receipt.
