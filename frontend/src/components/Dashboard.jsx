@@ -1,3 +1,4 @@
+import { SkeletonList } from "./Skeleton.jsx";
 import { useCallback, useEffect, useState } from "react";
 import {
   ApiError,
@@ -59,7 +60,7 @@ export default function UserManagementPanel({ user }) {
       if (document.visibilityState === "visible") {
         loadDirectory({ silent: true });
       }
-    }, 5000);
+    }, 60000);
     return () => clearInterval(intervalId);
   }, [loadDirectory]);
 
@@ -160,6 +161,8 @@ export default function UserManagementPanel({ user }) {
       } else {
         setNotice({ type: "error", text: "Failed to create account." });
       }
+      // If a retry hit "already exists", the first attempt was saved: show it in the list.
+      loadDirectory().catch(() => {});
     } finally {
       setCreating(false);
     }
@@ -276,7 +279,7 @@ export default function UserManagementPanel({ user }) {
 
         <div className="mobile-txn-list">
           {loading ? (
-            <p className="muted">Loading accounts...</p>
+            <SkeletonList count={3} label="Loading accounts" />
           ) : cashierUsers.length === 0 ? (
             <p className="muted">No cashier accounts found.</p>
           ) : (
@@ -341,8 +344,8 @@ export default function UserManagementPanel({ user }) {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="5" className="table-empty">
-                    Loading accounts...
+                  <td colSpan="5">
+                    <SkeletonList count={3} label="Loading accounts" />
                   </td>
                 </tr>
               ) : cashierUsers.length === 0 ? (

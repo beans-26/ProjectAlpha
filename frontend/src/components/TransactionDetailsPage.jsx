@@ -38,17 +38,18 @@ export default function TransactionDetailsPage({
     <div className="dashboard-page">
       <section className="panel receipt-print-surface" aria-label="Transaction details">
         <div className="txn-details-header">
-          <div>
+          <div style={{ flex: "1 1 100%", minWidth: 0 }}>
 
-            <span className="product-category-chip">
-              {transaction.queue_status === "preparing" ||
-                transaction.queue_status === "ready"
-                ? "Pending"
-                : "Completed Order"}
-            </span>
-            <h2 className="txn-details-title">
-              {transaction.reference.split('-').pop()}
-            </h2>
+            <div className="txn-title-row" style={{display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%"}}>
+              <h2 className="txn-details-title">
+                {transaction.reference.split('-').pop()}
+              </h2>
+              {(transaction.queue_status === "preparing" || transaction.queue_status === "ready") && (
+                <span className="tag tag-warning" style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>
+                  Pending
+                </span>
+              )}
+            </div>
             <p className="muted">
               {new Date(transaction.created_at).toLocaleString("en-PH", {
                 timeZone: "Asia/Manila",

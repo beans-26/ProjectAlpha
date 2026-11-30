@@ -1,3 +1,5 @@
+import { SkeletonDashboard } from "./Skeleton.jsx";
+import TxnRef from "./TxnRef.jsx";
 import { useCallback, useEffect, useState } from "react";
 import { fetchDashboardSummary } from "../api/auth.js";
 
@@ -33,16 +35,13 @@ export default function DashboardPage() {
       if (document.visibilityState === "visible") {
         loadSummary();
       }
-    }, 5000);
+    }, 30000);
     return () => clearInterval(intervalId);
   }, [loadSummary]);
 
   if (loading && !data) {
     return (
-      <div className="panel loading-state">
-        <span className="spinner spinner-lg" aria-hidden="true" />
-        <p>Loading sales dashboard...</p>
-      </div>
+      <SkeletonDashboard label="Loading sales dashboard" />
     );
   }
 
@@ -213,7 +212,7 @@ export default function DashboardPage() {
             recentTransactions.map((txn) => (
               <div key={txn.id} className="mobile-txn-card">
                 <div className="mobile-txn-top">
-                  <strong>{txn.reference}</strong>
+                  <TxnRef reference={txn.reference} />
                   <strong>{formatCurrency(txn.total_amount)}</strong>
                 </div>
                 <div className="mobile-txn-bottom">
@@ -267,7 +266,7 @@ export default function DashboardPage() {
                 recentTransactions.map((txn) => (
                   <tr key={txn.id}>
                     <td>
-                      <strong>{txn.reference}</strong>
+                      <TxnRef reference={txn.reference} />
                     </td>
                     <td>{txn.cashier_display}</td>
                     <td className="capitalize">{txn.payment_method}</td>

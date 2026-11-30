@@ -1,3 +1,4 @@
+import { SkeletonList } from "./Skeleton.jsx";
 import { useCallback, useEffect, useState } from "react";
 import { fetchOrderQueue, updateOrderQueueStatus } from "../api/auth.js";
 import TransactionDetailsPage from "./TransactionDetailsPage.jsx";
@@ -118,10 +119,7 @@ export default function OrderQueuePage() {
       {error && <div className="alert alert-error">{error}</div>}
 
       {loading ? (
-        <div className="loading-state">
-          <span className="spinner spinner-lg" aria-hidden="true" />
-          <p>Loading order queue...</p>
-        </div>
+        <SkeletonList count={4} label="Loading order queue" />
       ) : orders.length === 0 ? (
         <div className="empty-catalog">
           <p className="muted">
@@ -156,6 +154,17 @@ export default function OrderQueuePage() {
                     </strong>
                     <span className="queue-time">
                       {formatOrderTime(order.created_at)}
+                    </span>
+                    <span
+                      className={`tag queue-status-chip ${
+                        order.queue_status === "preparing" ? "tag-warning" : "tag-active"
+                      }`}
+                    >
+                      {order.queue_status === "preparing"
+                        ? "Preparing"
+                        : order.queue_status === "ready"
+                          ? "Ready"
+                          : "Served"}
                     </span>
                   </div>
                 </div>

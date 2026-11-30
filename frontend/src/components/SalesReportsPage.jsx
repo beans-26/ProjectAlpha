@@ -1,3 +1,4 @@
+import { SkeletonDashboard } from "./Skeleton.jsx";
 import { useCallback, useEffect, useState } from "react";
 import {
   downloadSalesReport,
@@ -59,7 +60,7 @@ function SalesOverviewSection() {
   }, []);
 
   if (loading && !summary) {
-    return null;
+    return <SkeletonDashboard label="Loading sales overview" />;
   }
 
   const kpis = summary?.kpis || {};
@@ -179,7 +180,7 @@ function SalesReportTab() {
       if (document.visibilityState === "visible") {
         loadReport();
       }
-    }, 5000);
+    }, 30000);
     return () => clearInterval(intervalId);
   }, [loadReport]);
 
@@ -274,10 +275,7 @@ function SalesReportTab() {
       {error && <div className="alert alert-error">{error}</div>}
 
       {loading && !report ? (
-        <div className="loading-state">
-          <span className="spinner spinner-lg" aria-hidden="true" />
-          <p>Generating sales report...</p>
-        </div>
+        <SkeletonDashboard label="Generating sales report" />
       ) : period ? (
         <>
           <div className="report-period-banner">
@@ -319,7 +317,7 @@ function SalesReportTab() {
               </div>
             </div>
             <div className="table-wrap report-daily-scroll">
-              <table className="users-table">
+              <table className="users-table stack-table">
                 <thead>
                   <tr>
                     <th>Date</th>
@@ -331,10 +329,12 @@ function SalesReportTab() {
                 <tbody>
                   {[...period.daily_breakdown].reverse().map((day) => (
                     <tr key={day.date}>
-                      <td>{day.date}</td>
-                      <td>{day.transactions}</td>
-                      <td>{day.units_sold}</td>
-                      <td><strong>{formatCurrency(day.total_sales)}</strong></td>
+                      <td data-label="Date"><strong>{day.date}</strong></td>
+                      <td data-label="Orders">{day.transactions}</td>
+                      <td data-label="Units">{day.units_sold}</td>
+                      <td data-label="Sales">
+                        <strong className="txn-amount">{formatCurrency(day.total_sales)}</strong>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -372,16 +372,13 @@ function ProductAnalyticsTab() {
       if (document.visibilityState === "visible") {
         loadAnalytics();
       }
-    }, 5000);
+    }, 30000);
     return () => clearInterval(intervalId);
   }, [loadAnalytics]);
 
   if (loading && !data) {
     return (
-      <div className="loading-state">
-        <span className="spinner spinner-lg" aria-hidden="true" />
-        <p>Loading product analytics...</p>
-      </div>
+      <SkeletonDashboard label="Loading product analytics" />
     );
   }
 

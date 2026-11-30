@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, submitCheckout } from "../api/auth.js";
 
+function newCheckoutKey() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
 function formatCurrency(value) {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -10,6 +17,9 @@ function formatCurrency(value) {
 
 export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, onConfirmed }) {
   const cashInputRef = useRef(null);
+  // One key per payment attempt: retries reuse it so the order is never created twice.
+  const checkoutKeyRef = useRef(newCheckoutKey());
+  const inFlightRef = useRef(false);
   const [customerName, setCustomerName] = useState("");
   const [amountTendered, setAmountTendered] = useState("");
   const [confirmingStep, setConfirmingStep] = useState(false);
@@ -18,6 +28,7 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
 
   useEffect(() => {
     if (!isOpen) return;
+    checkoutKeyRef.current = newCheckoutKey();
     setCustomerName("");
     setAmountTendered("0");
     setConfirmingStep(false);
@@ -94,6 +105,8 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
       return;
     }
 
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setSubmitting(true);
     try {
       const receipt = await submitCheckout({
@@ -105,15 +118,24 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
         paymentMethod: "cash",
         amountTendered: parsedTendered.toFixed(2),
         customerName,
+        idempotencyKey: checkoutKeyRef.current,
       });
       onConfirmed(receipt);
     } catch (err) {
-      if (err instanceof ApiError) {
+      if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) {
+        // The order may or may not have been saved. Retrying is safe: the same
+        // key returns the original receipt instead of charging twice.
+        setError(
+          "Connection problem: we couldn't confirm this order. Tap Confirm again. " +
+            "If it already went through, you'll get the same receipt, not a second charge."
+        );
+      } else if (err instanceof ApiError) {
         setError(err.message);
       } else {
-        setError(err.message || "Payment confirmation failed.");
+        setError("Payment confirmation failed. Please try again.");
       }
     } finally {
+      inFlightRef.current = false;
       setSubmitting(false);
     }
   }

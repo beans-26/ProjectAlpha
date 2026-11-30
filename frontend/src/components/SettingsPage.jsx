@@ -3,8 +3,8 @@ import { ApiError, changePassword } from "../api/auth.js";
 import UserManagementPanel from "./Dashboard.jsx";
 import PasswordInput from "./PasswordInput.jsx";
 
-export default function SettingsPage({ user }) {
-  const [activeTab, setActiveTab] = useState("users");
+export default function SettingsPage({ user, forcePasswordChange = false, onPasswordChanged }) {
+  const [activeTab, setActiveTab] = useState(forcePasswordChange ? "security" : "users");
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -51,6 +51,7 @@ export default function SettingsPage({ user }) {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
+      if (onPasswordChanged) onPasswordChanged();
       window.dispatchEvent(
         new CustomEvent("app-toast", {
           detail: { message: result?.detail || "Password updated successfully." },
@@ -71,6 +72,7 @@ export default function SettingsPage({ user }) {
 
   return (
     <div className="dashboard-page">
+      {!forcePasswordChange && (
       <div className="segmented-control" role="tablist" aria-label="Settings sections">
         <button
           type="button"
@@ -91,8 +93,9 @@ export default function SettingsPage({ user }) {
           Admin Settings
         </button>
       </div>
+      )}
 
-      {activeTab === "users" ? (
+      {!forcePasswordChange && activeTab === "users" ? (
         <UserManagementPanel user={user} />
       ) : (
         <section className="panel" aria-label="Admin security settings">

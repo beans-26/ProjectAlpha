@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { fetchTransactionReceipt, fetchTransactions } from "../api/auth.js";
+import { SkeletonList } from "./Skeleton.jsx";
+import TxnRef from "./TxnRef.jsx";
 import TransactionDetailsPage from "./TransactionDetailsPage.jsx";
+
+const PAGE_SIZE = 50;
 
 function formatCurrency(value) {
   return new Intl.NumberFormat("en-US", {
@@ -26,6 +30,8 @@ export default function TransactionsPage() {
   const [paymentFilter, setPaymentFilter] = useState("");
 
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState("");
 
   const [selectedDetails, setSelectedDetails] = useState(null);
@@ -38,9 +44,11 @@ export default function TransactionsPage() {
       const data = await fetchTransactions({
         date: dateFilter,
         paymentMethod: paymentFilter,
+        limit: PAGE_SIZE,
       });
       setTransactions(data.transactions || []);
       setSummary(data.summary || { count: 0, total_revenue: 0 });
+      setHasMore(Boolean(data.has_more));
     } catch (err) {
       setError(err.message || "Failed to load transaction history.");
     } finally {
@@ -51,6 +59,25 @@ export default function TransactionsPage() {
   useEffect(() => {
     loadTransactions();
   }, [loadTransactions]);
+
+  async function handleLoadMore() {
+    setLoadingMore(true);
+    setError("");
+    try {
+      const data = await fetchTransactions({
+        date: dateFilter,
+        paymentMethod: paymentFilter,
+        limit: PAGE_SIZE,
+        offset: transactions.length,
+      });
+      setTransactions((prev) => [...prev, ...(data.transactions || [])]);
+      setHasMore(Boolean(data.has_more));
+    } catch (err) {
+      setError(err.message || "Failed to load more transactions.");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   async function handleOpenDetails(txnId) {
     setLoadingDetailsId(txnId);
@@ -164,7 +191,7 @@ export default function TransactionsPage() {
 
         <div className="mobile-txn-list">
           {loading ? (
-            <p className="muted">Loading completed transactions...</p>
+            <SkeletonList count={5} label="Loading transactions" />
           ) : transactions.length === 0 ? (
             <p className="muted">
               {hasFilters
@@ -179,8 +206,8 @@ export default function TransactionsPage() {
                 onClick={() => handleOpenDetails(txn.id)}
               >
                 <div className="mobile-txn-top">
-                  <strong className="receipt-ref">{txn.reference}</strong>
-                  <strong>{formatCurrency(txn.total_amount)}</strong>
+                  <TxnRef reference={txn.reference} />
+                  <strong className="txn-amount">{formatCurrency(txn.total_amount)}</strong>
                 </div>
                 <div className="mobile-txn-bottom">
                   <span className="muted">
@@ -229,8 +256,8 @@ export default function TransactionsPage() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="8" className="table-empty">
-                    Loading completed transactions...
+                  <td colSpan="8">
+                    <SkeletonList count={5} label="Loading transactions" />
                   </td>
                 </tr>
               ) : transactions.length === 0 ? (
@@ -249,7 +276,7 @@ export default function TransactionsPage() {
                     onClick={() => handleOpenDetails(txn.id)}
                   >
                     <td>
-                      <strong className="receipt-ref">{txn.reference}</strong>
+                      <TxnRef reference={txn.reference} />
                     </td>
                     <td>{txn.cashier_display}</td>
                     <td>{formatPaymentLabel(txn)}</td>
@@ -263,7 +290,7 @@ export default function TransactionsPage() {
                       <span className="tag tag-active">{txn.status}</span>
                     </td>
                     <td>
-                      <strong>{formatCurrency(txn.total_amount)}</strong>
+                      <strong className="txn-amount">{formatCurrency(txn.total_amount)}</strong>
                     </td>
                     <td onClick={(e) => e.stopPropagation()}>
                       <button
@@ -281,6 +308,19 @@ export default function TransactionsPage() {
             </tbody>
           </table>
         </div>
+
+        {!loading && hasMore && (
+          <button
+            type="button"
+            className="btn btn-secondary txn-load-more"
+            onClick={handleLoadMore}
+            disabled={loadingMore}
+          >
+            {loadingMore
+              ? "Loading..."
+              : `Load more (${transactions.length} of ${summary.count} shown)`}
+          </button>
+        )}
       </section>
     </div>
   );
