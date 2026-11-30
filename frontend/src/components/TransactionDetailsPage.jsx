@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 function formatCurrency(value) {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -20,6 +22,7 @@ export default function TransactionDetailsPage({
   onServe,
   serving = false,
 }) {
+  const [confirmingServe, setConfirmingServe] = useState(false);
   if (!transaction) return null;
 
   const items = transaction.items || [];
@@ -190,15 +193,39 @@ export default function TransactionDetailsPage({
         </div>
 
         <div className="receipt-actions txn-detail-actions no-print">
-          {onServe && (
+          {onServe && !confirmingServe && (
             <button
               type="button"
               className="btn btn-success txn-back-btn"
-              onClick={onServe}
+              onClick={() => setConfirmingServe(true)}
               disabled={serving}
             >
               {serving ? "Updating..." : "Served"}
             </button>
+          )}
+          {onServe && confirmingServe && (
+            <div className="txn-serve-confirm" role="alertdialog" aria-label="Confirm served">
+              <span>Mark this order as served?</span>
+              <button
+                type="button"
+                className="btn btn-secondary txn-back-btn"
+                onClick={() => setConfirmingServe(false)}
+                disabled={serving}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-success txn-back-btn"
+                onClick={() => {
+                  setConfirmingServe(false);
+                  onServe();
+                }}
+                disabled={serving}
+              >
+                Yes, mark served
+              </button>
+            </div>
           )}
           <button
             type="button"
