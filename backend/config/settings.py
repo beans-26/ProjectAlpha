@@ -51,11 +51,16 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "").strip()
 if not SECRET_KEY:
     if IS_VERCEL:
         raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set in the Vercel environment.")
-    # Local development only: a random key per run (sessions reset on restart).
-    # Never a fixed value in source code.
-    import secrets as _secrets
+    # Local development only: one random key, created once and kept in a
+    # git-ignored file, so logins survive restarts. Never a fixed value in source.
+    _dev_key_file = BASE_DIR / ".dev_secret_key"
+    if _dev_key_file.is_file():
+        SECRET_KEY = _dev_key_file.read_text(encoding="utf-8").strip()
+    else:
+        import secrets as _secrets
 
-    SECRET_KEY = _secrets.token_urlsafe(50)
+        SECRET_KEY = _secrets.token_urlsafe(50)
+        _dev_key_file.write_text(SECRET_KEY, encoding="utf-8")
 
 DEBUG = os.environ.get(
     "DJANGO_DEBUG",

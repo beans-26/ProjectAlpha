@@ -28,3 +28,6 @@ dist/
 # OS
 Thumbs.db
 .DS_Store
+
+# Local-only Django secret (created automatically)
+.dev_secret_key
