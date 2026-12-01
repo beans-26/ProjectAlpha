@@ -53,27 +53,9 @@ def build_sales_report_xlsx(report):
         ["Generated Date", daily["end_date"]],
         [],
         ["Period", "Date Range", "Orders", "Units Sold", "Total Sales (PHP)"],
-        [
-            "Daily Sales (Today)",
-            daily["start_date"],
-            daily["transactions_count"],
-            daily["units_sold"],
-            daily["total_sales"],
-        ],
-        [
-            "Weekly Sales (7 Days)",
-            f"{weekly['start_date']} to {weekly['end_date']}",
-            weekly["transactions_count"],
-            weekly["units_sold"],
-            weekly["total_sales"],
-        ],
-        [
-            "Monthly Sales (30 Days)",
-            f"{monthly['start_date']} to {monthly['end_date']}",
-            monthly["transactions_count"],
-            monthly["units_sold"],
-            monthly["total_sales"],
-        ],
+        ["Daily Sales (Today)", daily["start_date"], daily["transactions_count"], daily["units_sold"], daily["total_sales"]],
+        ["Weekly Sales (7 Days)", f"{weekly['start_date']} to {weekly['end_date']}", weekly["transactions_count"], weekly["units_sold"], weekly["total_sales"]],
+        ["Monthly Sales (30 Days)", f"{monthly['start_date']} to {monthly['end_date']}", monthly["transactions_count"], monthly["units_sold"], monthly["total_sales"]],
     ]
 
     content_types = (
@@ -138,7 +120,7 @@ def _pdf_escape(text):
 
 
 def build_sales_report_pdf(report):
-    """Generate a simple PDF 1.4 document showing Daily, Weekly, and Monthly sales."""
+    """PDF showing Daily, Weekly and Monthly sales."""
     overview = report.get("overview") or {}
     daily = overview.get("daily") or report["period"]
     weekly = overview.get("weekly") or report["period"]
@@ -163,11 +145,15 @@ def build_sales_report_pdf(report):
             "body",
             f"Monthly (Last 30 Days)    {monthly['transactions_count']:>6}   {monthly['units_sold']:>6}   PHP {monthly['total_sales']:>10,.2f}",
         ),
-        ("blank", ""),
-        ("sub", f"Weekly Range:  {weekly['start_date']} to {weekly['end_date']}"),
-        ("sub", f"Monthly Range: {monthly['start_date']} to {monthly['end_date']}"),
     ]
+    return _render_pdf(lines)
 
+
+RIGHT_EDGE = 50 + 52 * 5.7  # right edge of the transaction table
+
+
+def _render_pdf(lines):
+    """Render (style, text) lines into a PDF byte string, paginated."""
     # Paginate lines into pages (max ~46 lines per US Letter page)
     pages_lines = []
     current = []
@@ -205,6 +191,12 @@ def build_sales_report_pdf(report):
             elif kind == "heading":
                 stream_cmds.append(f"/F2 12 Tf 50 {y} Td ({_pdf_escape(text)}) Tj")
                 stream_cmds.append(f"-50 {-y} Td")
+                y -= 18
+            elif kind == "right":
+                # Right-aligned to the table's right edge (Courier 9.5pt is 5.7pt per char)
+                x = max(50, int(RIGHT_EDGE - len(text) * 5.95))
+                stream_cmds.append(f"/F2 12 Tf {x} {y} Td ({_pdf_escape(text)}) Tj")
+                stream_cmds.append(f"{-x} {-y} Td")
                 y -= 18
             elif kind == "sub":
                 stream_cmds.append(f"/F1 10 Tf 50 {y} Td ({_pdf_escape(text)}) Tj")
@@ -252,3 +244,55 @@ def build_sales_report_pdf(report):
         f"startxref\n{xref_pos}\n%%EOF\n".encode("ascii")
     )
     return out.getvalue()
+
+
+def build_transactions_pdf(transactions, date_label, count, total, downloaded_by="", summaries=None):
+    """PDF of the transaction history: date at the top, one aligned row per order, total at the bottom."""
+    from django.utils import timezone as _tz
+
+    if date_label in ("", "all dates") and transactions:
+        days = sorted({_tz.localtime(t.created_at).date() for t in transactions})
+        date_label = (
+            days[0].isoformat()
+            if days[0] == days[-1]
+            else f"{days[0].isoformat()} to {days[-1].isoformat()}"
+        )
+
+    header = f"{'Reference':<20} {'Cashier':<11} {'Items':>5}  {'Total (PHP)':>12}"
+    summary_lines = []
+    if summaries:
+        summary_lines = [
+            ("heading", "Sales Summary"),
+            ("body", f"{'Period':<26} {'Orders':>6} {'Units':>7}  {'Total (PHP)':>12}"),
+            ("body", "-" * len(header)),
+        ]
+        for label, sm in summaries:
+            summary_lines.append((
+                "body",
+                f"{label:<26} {sm['transactions_count']:>6} {sm['units_sold']:>7}  {sm['total_sales']:>12,.2f}",
+            ))
+        summary_lines.append(("blank", ""))
+    lines = [
+        ("title", "Hotdog ni Besh POS - Transaction History"),
+        ("sub", f"Date: {date_label}"),
+        ("sub", f"Orders: {count}"),
+        ("sub", f"Downloaded by: {downloaded_by}"),
+        ("blank", ""),
+        *summary_lines,
+        ("heading", "Orders"),
+        ("body", header),
+        ("body", "-" * len(header)),
+    ]
+    for t in transactions:
+        cashier = (t.cashier_name or "POS")[:10]
+        items = getattr(t, "items_count", 0)
+        lines.append((
+            "body",
+            f"{t.reference:<20} {cashier:<11} {items:>5}  {t.total_amount:>12,.2f}",
+        ))
+    lines += [
+        ("blank", ""),
+        ("body", "-" * len(header)),
+        ("right", f"Total: PHP {total:,.2f}"),
+    ]
+    return _render_pdf(lines)

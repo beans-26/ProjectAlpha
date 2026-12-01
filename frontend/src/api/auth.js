@@ -338,3 +338,27 @@ export async function logoutUser() {
     // Ignore errors when session is already expired
   }
 }
+
+export async function downloadTransactionsPdf({ date = "", paymentMethod = "" } = {}) {
+  const params = new URLSearchParams({ export_format: "pdf" });
+  if (date) params.set("date", date);
+  if (paymentMethod) params.set("payment_method", paymentMethod);
+  const url = `${API_BASE}/api/sales/transactions/?${params.toString()}`;
+  let response = await fetch(url, { credentials: "include" });
+  if (response.status === 401) {
+    await refreshCookieSession();
+    response = await fetch(url, { credentials: "include" });
+  }
+  if (!response.ok) {
+    throw new ApiError(`Export failed (${response.status})`, response.status);
+  }
+  const blob = await response.blob();
+  const blobUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = blobUrl;
+  link.download = `transactions-${date || "all"}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+}

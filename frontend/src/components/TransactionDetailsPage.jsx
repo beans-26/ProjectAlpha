@@ -203,30 +203,7 @@ export default function TransactionDetailsPage({
               {serving ? "Updating..." : "Served"}
             </button>
           )}
-          {onServe && confirmingServe && (
-            <div className="txn-serve-confirm" role="alertdialog" aria-label="Confirm served">
-              <span>Mark this order as served?</span>
-              <button
-                type="button"
-                className="btn btn-secondary txn-back-btn"
-                onClick={() => setConfirmingServe(false)}
-                disabled={serving}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-success txn-back-btn"
-                onClick={() => {
-                  setConfirmingServe(false);
-                  onServe();
-                }}
-                disabled={serving}
-              >
-                Yes, mark served
-              </button>
-            </div>
-          )}
+
           <button
             type="button"
             className="btn btn-primary txn-back-btn"
@@ -237,6 +214,46 @@ export default function TransactionDetailsPage({
           </button>
         </div>
       </section>
+
+      {onServe && confirmingServe && (
+        <div className="serve-confirm-backdrop" role="presentation" onClick={() => setConfirmingServe(false)}>
+          <div
+            className="modal-card modal-card-sm serve-confirm-card"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="serve-confirm-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h2 id="serve-confirm-title">Mark as served?</h2>
+            </div>
+            <p className="muted">
+              Order {(transaction.reference || "").split("-").pop()} will move to Completed.
+            </p>
+            <div className="modal-footer">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setConfirmingServe(false)}
+                disabled={serving}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-success"
+                onClick={() => {
+                  setConfirmingServe(false);
+                  onServe();
+                }}
+                disabled={serving}
+              >
+                Yes, marked served
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

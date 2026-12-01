@@ -181,7 +181,7 @@ export default function UserManagementPanel({ user }) {
               Create cashier accounts and manage access
             </p>
           </div>
-          <div className="topbar-actions">
+          <div className="topbar-actions cashier-header-actions">
             <button
               type="button"
               className="btn btn-primary btn-sm"

@@ -2238,7 +2238,7 @@ input[type="date"].input {
   }
 
   .main-content {
-    padding-bottom: 108px;
+    padding-bottom: 16px;
   }
 
   .pos-mobile-cart-bar {
@@ -4687,7 +4687,7 @@ input[type="date"].input {
 @media (max-width: 600px) {
 :root[data-theme="light"] .main-content {
     padding: 16px;
-    padding-bottom: 108px;
+    padding-bottom: 16px;
 }
 
 :root[data-theme="light"] .topbar {
@@ -5035,4 +5035,308 @@ input[type="date"].input {
   gap: 8px;
   width: 100%;
   font-weight: 700;
+}
+
+/* Served confirmation pop-up: centred on screen, light card */
+.serve-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--surface);
+  overflow-y: auto;
+}
+
+.serve-confirm-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  max-width: 400px;
+  margin: auto;
+}
+
+.serve-confirm-card .modal-header,
+.serve-confirm-card .modal-header h2,
+.serve-confirm-card > p {
+  text-align: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.serve-confirm-card .modal-footer {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+/* Daily Breakdown on phones: show every day inside the panel (no 320px cap) */
+@media (max-width: 600px) {
+  .report-daily-scroll {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+/* Room for the Pay bar only on the Orders screen (no empty space elsewhere) */
+@media (max-width: 1024px) {
+  .main-content:has(.pos-layout) {
+    padding-bottom: 108px;
+  }
+}
+
+/* Transaction history header: date, payment filter and PDF button on the right */
+.txn-header-right {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+
+.txn-pdf-btn {
+  min-height: var(--touch);
+  white-space: nowrap;
+}
+
+/* Download PDF on Transaction History: red */
+.btn.btn-secondary.txn-pdf-btn,
+:root[data-theme="light"] .btn.btn-secondary.txn-pdf-btn {
+  background: var(--ketchup);
+  color: var(--on-ketchup);
+  border: 1px solid var(--ketchup);
+}
+
+.btn.btn-secondary.txn-pdf-btn:hover:not(:disabled),
+.btn.btn-secondary.txn-pdf-btn:active:not(:disabled),
+:root[data-theme="light"] .btn.btn-secondary.txn-pdf-btn:hover:not(:disabled) {
+  background: var(--ketchup-pressed);
+  border-color: var(--ketchup-pressed);
+}
+
+.txn-bottom-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.txn-bottom-actions .txn-pdf-btn {
+  width: 100%;
+}
+
+@media (min-width: 601px) {
+  .txn-bottom-actions .txn-pdf-btn {
+    width: auto;
+  }
+}
+
+/* Products header on phones: title on top, filter and Add button full width below */
+@media (max-width: 600px) {
+  .products-panel-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .products-header-actions {
+    width: 100%;
+    flex: 1 1 100%;
+    justify-content: stretch;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .products-header-actions > * {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: var(--touch);
+  }
+}
+
+@media (max-width: 600px) {
+  .products-panel-top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+}
+
+/* Cashier Accounts header: "+ New cashier" stays on the right of the title */
+.panel-header:has(.cashier-header-actions) {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.cashier-header-actions {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/* Products header: title, status filter and Add Product on one row (phones) */
+@media (max-width: 600px) {
+  .products-panel-top {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .products-panel-top h2 {
+    font-size: 0.98rem;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .products-header-actions {
+    width: auto;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .products-header-actions .products-status-select {
+    width: auto;
+    max-width: 118px;
+    min-height: var(--touch);
+    padding: 6px 8px;
+    font-size: 0.85rem;
+  }
+
+  .products-header-actions .btn {
+    padding: 8px 10px;
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+}
+
+/* Products header on phones: fixed-size controls, title takes the remaining space */
+@media (max-width: 600px) {
+  .products-panel-top h2 {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: normal;
+    font-size: 0.95rem;
+    line-height: 1.2;
+  }
+
+  .products-header-actions {
+    flex: 0 0 auto;
+  }
+
+  .products-header-actions > * {
+    flex: 0 0 auto;
+  }
+
+  .products-header-actions .products-status-select {
+    max-width: 100px;
+    font-size: 0.8rem;
+    padding: 6px 6px;
+  }
+
+  .products-header-actions .btn {
+    padding: 8px 8px;
+    font-size: 0.8rem;
+  }
+}
+
+/* Products header matches the target: one row, title on one line */
+@media (max-width: 600px) {
+  .products-panel-top h2 {
+    white-space: nowrap;
+    font-size: 0.9rem;
+  }
+
+  .products-header-actions {
+    gap: 6px;
+  }
+
+  .products-header-actions .products-status-select {
+    width: 118px;
+    max-width: none;
+    padding: 6px 22px 6px 8px;
+    font-size: 0.8rem;
+    white-space: nowrap;
+  }
+
+  .products-header-actions .btn {
+    padding: 8px 10px;
+    font-size: 0.8rem;
+    white-space: nowrap;
+  }
+}
+
+/* Products header: final sizes for phones (one row, nothing cut off) */
+@media (max-width: 600px) {
+  .products-panel-top h2 {
+    font-size: 0.84rem;
+  }
+
+  .products-header-actions {
+    gap: 5px;
+  }
+
+  .products-header-actions .products-status-select {
+    width: 100px;
+    padding: 6px 18px 6px 7px;
+    font-size: 0.76rem;
+  }
+
+  .products-header-actions .btn {
+    padding: 8px 9px;
+    font-size: 0.76rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .products-header-actions {
+    width: max-content;
+    flex: 0 0 auto;
+  }
+}
+
+/* Products header on phones: final rules (the light theme sets the same elements, so match its specificity) */
+@media (max-width: 600px) {
+  :root[data-theme="light"] .products-panel-top h2 {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    font-size: 0.92rem;
+  }
+
+  :root[data-theme="light"] .products-header-actions {
+    width: max-content;
+    flex: 0 0 auto;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+
+  :root[data-theme="light"] .products-header-actions .products-status-select {
+    width: 118px;
+    max-width: none;
+    padding: 6px 18px 6px 7px;
+    font-size: 0.76rem;
+  }
+
+  :root[data-theme="light"] .products-header-actions .btn.btn-sm {
+    padding: 8px 9px;
+    font-size: 0.76rem;
+    white-space: nowrap;
+    min-height: 40px;
+    height: auto;
+  }
+}
+
+/* Products header on phones: title and Add Product larger now that the status filter is gone */
+@media (max-width: 600px) {
+  :root[data-theme="light"] .products-panel-top h2 {
+    font-size: 1.1rem;
+  }
+
+  :root[data-theme="light"] .products-header-actions .btn.btn-sm {
+    font-size: 0.9rem;
+    padding: 10px 14px;
+    min-height: var(--touch);
+  }
 }

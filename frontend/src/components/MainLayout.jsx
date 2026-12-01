@@ -81,6 +81,40 @@ export default function MainLayout({
   const [notifications, setNotifications] = useState([]);
   const [queueBadgeCount, setQueueBadgeCount] = useState(0);
 
+  // Report reminders for admins: last day of the month (monthly) and every Sunday (weekly).
+  useEffect(() => {
+    if (user?.role !== "admin") return;
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const dayKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const storageKey = `report-reminder-${dayKey}`;
+    try {
+      if (localStorage.getItem(storageKey)) return;
+    } catch {
+      // Storage unavailable: the reminder may show again on reload.
+    }
+    const tomorrow = new Date(now);
+    tomorrow.setDate(now.getDate() + 1);
+    let message = "";
+    if (tomorrow.getMonth() !== now.getMonth()) {
+      message = "Last day of the month: don't forget to download the monthly report (Sales Reports > Download PDF).";
+    } else if (now.getDay() === 0) {
+      message = "End of the week: don't forget to download the weekly report (Sales Reports > Download PDF).";
+    }
+    if (message) {
+      // Wait until the toast listener is mounted, otherwise the message is missed.
+      const timer = setTimeout(() => {
+        try {
+          localStorage.setItem(storageKey, "1");
+        } catch {
+          // ignore
+        }
+        window.dispatchEvent(new CustomEvent("app-toast", { detail: { message, type: "info" } }));
+      }, 800);
+      return () => clearTimeout(timer);
+    }
+  }, [user?.role]);
+
   const refreshQueueCount = useCallback(async () => {
     try {
       const data = await fetchOrderQueue({ status: "active" });
