@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, submitCheckout } from "../api/auth.js";
+import { formatPeso } from "../utils/money.js";
+import useFocusTrap from "../utils/useFocusTrap.js";
 
 function newCheckoutKey() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -8,29 +10,26 @@ function newCheckoutKey() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
-function formatCurrency(value) {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "PHP",
-  }).format(Number(value || 0));
-}
-
 export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, onConfirmed }) {
+  const dialogRef = useRef(null);
   const cashInputRef = useRef(null);
   // One key per payment attempt: retries reuse it so the order is never created twice.
   const checkoutKeyRef = useRef(newCheckoutKey());
   const inFlightRef = useRef(false);
   const [customerName, setCustomerName] = useState("");
   const [amountTendered, setAmountTendered] = useState("");
+  // Intentional second step: the cashier confirms the cash is in hand before the order is saved.
   const [confirmingStep, setConfirmingStep] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  useFocusTrap(dialogRef, isOpen);
 
   useEffect(() => {
     if (!isOpen) return;
     checkoutKeyRef.current = newCheckoutKey();
     setCustomerName("");
-    setAmountTendered("0");
+    setAmountTendered("");
     setConfirmingStep(false);
     setError("");
   }, [isOpen]);
@@ -56,35 +55,35 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
     customerName.trim().length > 0 &&
     /^[a-zA-Z\s.'-]+$/.test(customerName.trim()) &&
     /[a-zA-Z]/.test(customerName.trim());
+  const hasCash = amountTendered !== "";
   const parsedTendered = Number(amountTendered);
   const isCashValid =
-    amountTendered !== "" &&
+    hasCash &&
     !Number.isNaN(parsedTendered) &&
     parsedTendered >= Number(totalAmount.toFixed(2));
-  const changeAmount = !Number.isNaN(parsedTendered)
-    ? Math.max(0, parsedTendered - totalAmount)
-    : 0;
-  const shortfall =
-    !Number.isNaN(parsedTendered) && parsedTendered < totalAmount
+  const changeAmount = isCashValid ? Math.max(0, parsedTendered - totalAmount) : 0;
+  const stillNeeded =
+    hasCash && !Number.isNaN(parsedTendered) && parsedTendered < totalAmount
       ? totalAmount - parsedTendered
       : 0;
 
+  const exactAmount = Number(totalAmount.toFixed(2));
   const quickCashAmounts = Array.from(
     new Set(
-      [
-        Number(totalAmount.toFixed(2)),
-        Math.ceil(totalAmount / 10) * 10,
-        20,
-        50,
-        100,
-        200,
-        500,
-        1000,
-      ].filter((amt) => amt >= totalAmount && amt > 0)
+      [exactAmount, Math.ceil(totalAmount / 10) * 10, 20, 50, 100, 200, 500, 1000].filter(
+        (amt) => amt >= totalAmount && amt > 0
+      )
     )
   ).slice(0, 5);
 
   const itemCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+
+  let readout = { tone: "is-empty", label: "Change", value: "—" };
+  if (isCashValid) {
+    readout = { tone: "is-change", label: "Change", value: formatPeso(changeAmount) };
+  } else if (stillNeeded > 0) {
+    readout = { tone: "is-short", label: "Still needed", value: formatPeso(stillNeeded) };
+  }
 
   async function handleConfirm(event) {
     event.preventDefault();
@@ -96,7 +95,7 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
     }
 
     if (!isCashValid) {
-      setError("Cash received must be at least the total amount.");
+      setError("Cash received must be at least the total.");
       return;
     }
 
@@ -126,13 +125,13 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
         // The order may or may not have been saved. Retrying is safe: the same
         // key returns the original receipt instead of charging twice.
         setError(
-          "Connection problem: we couldn't confirm this order. Tap Confirm again. " +
+          "Connection problem: we couldn't confirm this order. Tap Yes, Payment Received again. " +
             "If it already went through, you'll get the same receipt, not a second charge."
         );
       } else if (err instanceof ApiError) {
         setError(err.message);
       } else {
-        setError("Payment confirmation failed. Please try again.");
+        setError("Couldn't save the order. Tap Yes, Payment Received again.");
       }
     } finally {
       inFlightRef.current = false;
@@ -149,7 +148,8 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
       }}
     >
       <section
-        className="modal-card"
+        ref={dialogRef}
+        className="modal-card pay-card"
         role="dialog"
         aria-modal="true"
         aria-labelledby="payment-modal-title"
@@ -157,10 +157,10 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
         <div className="modal-header">
           <div>
             <h2 id="payment-modal-title">
-              {confirmingStep ? "Confirm Cash Received" : "Complete Payment"}
+              {confirmingStep ? "Confirm cash received" : "Take payment"}
             </h2>
             <p className="muted">
-              {itemCount} {itemCount === 1 ? "item" : "items"} in current order
+              {itemCount} {itemCount === 1 ? "item" : "items"}
             </p>
           </div>
           <button
@@ -168,7 +168,7 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
             className="modal-close"
             onClick={onClose}
             disabled={submitting}
-            aria-label="Close payment modal"
+            aria-label="Close payment"
           >
             ×
           </button>
@@ -185,32 +185,25 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
             <>
               <div className="payment-summary-banner">
                 <div>
-                  <strong>
-                    Did you receive {formatCurrency(parsedTendered)} in cash?
-                  </strong>
+                  <strong>Did you receive {formatPeso(parsedTendered)} in cash?</strong>
                   <p className="muted" style={{ margin: "4px 0 0", fontSize: "0.85rem" }}>
                     Please verify you have the cash in hand before finalizing this order.
                   </p>
                 </div>
               </div>
 
-              <div className="change-readout">
-                <div>
-                  <span className="stat-label">Change Due</span>
-                  <strong className="change-value stat-value-success">
-                    {formatCurrency(changeAmount)}
-                  </strong>
-                </div>
-                <div className="change-breakdown">
-                  {customerName.trim() && (
-                    <span>Customer: {customerName.trim()}</span>
-                  )}
-                  <span>Order Total: {formatCurrency(totalAmount)}</span>
-                  <span>Cash Received: {formatCurrency(parsedTendered)}</span>
-                </div>
+              <div className="pay-readout is-change">
+                <span className="pay-readout-label">Change</span>
+                <strong className="pay-readout-value">{formatPeso(changeAmount)}</strong>
               </div>
 
-              <div className="modal-footer">
+              <div className="pay-confirm-details">
+                <span>Customer: {customerName.trim()}</span>
+                <span>Total: {formatPeso(totalAmount)}</span>
+                <span>Cash received: {formatPeso(parsedTendered)}</span>
+              </div>
+
+              <div className="pay-footer">
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -220,143 +213,125 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
                   }}
                   disabled={submitting}
                 >
-                  Go Back
+                  Go back
                 </button>
                 <button
                   type="submit"
-                  className="btn btn-primary"
+                  className="btn cart-checkout-btn pay-submit"
                   disabled={submitting}
                   autoFocus
                 >
-                  {submitting ? "Processing..." : "Yes, Payment Received"}
+                  {submitting ? "Saving order…" : "Yes, Payment Received"}
                 </button>
               </div>
             </>
           ) : (
-            <>
-              <div className="payment-summary-banner">
-                <span className="stat-label">Total Due</span>
-                <strong className="payment-total-value">
-                  {formatCurrency(totalAmount)}
-                </strong>
-              </div>
+          <>
+          <div className="payment-summary-banner">
+            <span className="pay-total-label">Total</span>
+            <strong className="payment-total-value">{formatPeso(totalAmount)}</strong>
+          </div>
 
-              <div className="cash-payment-panel">
-                <div className="field">
-                  <label htmlFor="customer-name-input" className="field-label">
-                    Customer Name
-                  </label>
-                  <input
-                    id="customer-name-input"
-                    type="text"
-                    className="input"
-                    autoCapitalize="words"
-                    value={customerName}
-                    onChange={(e) => {
-                      const cleaned = e.target.value
-                        .replace(/[^a-zA-Z\s.'-]/g, "")
-                        .replace(/(^|\s)([a-z])/g, (_, space, ch) => `${space}${ch.toUpperCase()}`);
-                      setCustomerName(cleaned);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        cashInputRef.current?.focus();
-                      }
-                    }}
-                    enterKeyHint="next"
-                    placeholder="e.g. Juan Dela Cruz"
+          <div className="cash-payment-panel">
+            <div className="field">
+              <label htmlFor="customer-name-input" className="field-label">
+                Customer Name
+              </label>
+              <input
+                id="customer-name-input"
+                type="text"
+                className="input"
+                autoCapitalize="words"
+                value={customerName}
+                onChange={(e) => {
+                  const cleaned = e.target.value
+                    .replace(/[^a-zA-Z\s.'-]/g, "")
+                    .replace(/(^|\s)([a-z])/g, (_, space, ch) => `${space}${ch.toUpperCase()}`);
+                  setCustomerName(cleaned);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    cashInputRef.current?.focus();
+                  }
+                }}
+                enterKeyHint="next"
+                placeholder="e.g. Juan Dela Cruz"
+                disabled={submitting}
+                required
+                autoFocus
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="cash-tendered-input" className="field-label">
+                Cash received
+              </label>
+              <input
+                ref={cashInputRef}
+                id="cash-tendered-input"
+                type="text"
+                inputMode="decimal"
+                pattern="[0-9]*[.]?[0-9]*"
+                autoComplete="off"
+                enterKeyHint="done"
+                placeholder="₱0"
+                className={`input pay-cash-input ${stillNeeded > 0 ? "has-error" : ""}`}
+                value={amountTendered}
+                aria-describedby="pay-readout"
+                onChange={(e) => {
+                  const cleaned = e.target.value
+                    .replace(/[^0-9.]/g, "")
+                    .replace(/(\..*)\./g, "$1");
+                  setAmountTendered(cleaned);
+                }}
+                onFocus={(e) => e.target.select()}
+                disabled={submitting}
+              />
+            </div>
+
+            <div className="quick-cash-row" role="group" aria-label="Cash amounts">
+              {quickCashAmounts.map((amt) => {
+                const selected = isCashValid && parsedTendered === amt;
+                return (
+                  <button
+                    key={amt}
+                    type="button"
+                    className={`btn-mini ${selected ? "is-active" : ""}`}
+                    aria-pressed={selected}
+                    onClick={() => setAmountTendered(String(amt))}
                     disabled={submitting}
-                    required
-                    autoFocus
-                  />
-                </div>
+                  >
+                    {amt === exactAmount ? `Exact ${formatPeso(amt)}` : formatPeso(amt)}
+                  </button>
+                );
+              })}
+            </div>
 
-                <div className="field">
-                  <label htmlFor="cash-tendered-input" className="field-label">
-                    Cash Received (PHP)
-                  </label>
-                  <input
-                    ref={cashInputRef}
-                    id="cash-tendered-input"
-                    type="text"
-                    inputMode="decimal"
-                    pattern="[0-9]*[.]?[0-9]*"
-                    autoComplete="off"
-                    className={`input ${!isCashValid && amountTendered !== "" && amountTendered !== "0" ? "has-error" : ""}`}
-                    value={amountTendered}
-                    onChange={(e) => {
-                      const cleaned = e.target.value
-                        .replace(/[^0-9.]/g, "")
-                        .replace(/(\..*)\./g, "$1");
-                      setAmountTendered(cleaned);
-                    }}
-                    onFocus={(e) => e.target.select()}
-                    disabled={submitting}
-                  />
-                </div>
+            <div id="pay-readout" className={`pay-readout ${readout.tone}`} aria-live="polite">
+              <span className="pay-readout-label">{readout.label}</span>
+              <strong className="pay-readout-value">{readout.value}</strong>
+            </div>
+          </div>
 
-                <div className="quick-cash-row" aria-label="Quick cash presets">
-                  {quickCashAmounts.map((amt) => (
-                    <button
-                      key={amt}
-                      type="button"
-                      className="btn-mini"
-                      onClick={() => setAmountTendered(amt.toFixed(2))}
-                      disabled={submitting}
-                    >
-                      {amt === Number(totalAmount.toFixed(2))
-                        ? `Exact (${formatCurrency(amt)})`
-                        : formatCurrency(amt)}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="change-readout">
-                  <div>
-                    <span className="stat-label">
-                      {shortfall > 0 ? "Remaining Shortfall" : "Change Due"}
-                    </span>
-                    <strong
-                      className={`change-value ${
-                        shortfall > 0 ? "stat-value-danger" : "stat-value-success"
-                      }`}
-                    >
-                      {shortfall > 0
-                        ? `-${formatCurrency(shortfall)}`
-                        : formatCurrency(changeAmount)}
-                    </strong>
-                  </div>
-                  <div className="change-breakdown">
-                    <span>Order Total: {formatCurrency(totalAmount)}</span>
-                    <span>
-                      Tendered:{" "}
-                      {amountTendered === "" || Number.isNaN(parsedTendered)
-                        ? formatCurrency(0)
-                        : formatCurrency(parsedTendered)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="modal-footer">
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={onClose}
-                  disabled={submitting}
-                >
-                  Back to Order
-                </button>
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  disabled={submitting || !isCustomerNameValid || !isCashValid}
-                >
-                  Confirm Payment
-                </button>
-              </div>
-            </>
+          <div className="pay-footer">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={onClose}
+              disabled={submitting}
+            >
+              Back
+            </button>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={submitting || !isCustomerNameValid || !isCashValid}
+            >
+              Confirm Payment
+            </button>
+          </div>
+          </>
           )}
         </form>
       </section>

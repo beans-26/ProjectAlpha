@@ -1,0 +1,425 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-01T13:49:58.695391+00:00",
+  "title": "Design System: Hotdog ni Besh",
+  "extensions": {
+    "colorMeta": {
+      "bun-cream": {
+        "role": "neutral",
+        "displayName": "Bun Cream",
+        "canonical": "#f7f0e4",
+        "tonalRamp": [
+          "#32291a",
+          "#5e4a29",
+          "#8d6c34",
+          "#c18f3a",
+          "#caa76b",
+          "#d4bf9c",
+          "#e3d9c8",
+          "#f5f3ef"
+        ]
+      },
+      "wrapper-white": {
+        "role": "neutral",
+        "displayName": "Wrapper White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#262626",
+          "#434343",
+          "#616161",
+          "#7e7e7e",
+          "#9b9b9b",
+          "#b8b8b8",
+          "#d5d5d5",
+          "#f2f2f2"
+        ]
+      },
+      "napkin-line": {
+        "role": "neutral",
+        "displayName": "Napkin Line",
+        "canonical": "#e8dcc6",
+        "tonalRamp": [
+          "#30291d",
+          "#58492f",
+          "#846b3d",
+          "#b38d49",
+          "#c0a676",
+          "#cebea2",
+          "#e0d8ca",
+          "#f5f3f0"
+        ]
+      },
+      "grill-mark-brown": {
+        "role": "neutral",
+        "displayName": "Grill-Mark Brown",
+        "canonical": "#8a7560",
+        "tonalRamp": [
+          "#2a2622",
+          "#4c433b",
+          "#6f6152",
+          "#947e67",
+          "#aa9b8b",
+          "#c1b8af",
+          "#dad5d1",
+          "#f3f2f1"
+        ]
+      },
+      "burnt-ink": {
+        "role": "neutral",
+        "displayName": "Burnt Ink",
+        "canonical": "#2a1d12",
+        "tonalRamp": [
+          "#2f261d",
+          "#574230",
+          "#825e40",
+          "#b07a4c",
+          "#be9878",
+          "#cdb6a3",
+          "#dfd4cb",
+          "#f5f2f0"
+        ]
+      },
+      "toasted-brown": {
+        "role": "neutral",
+        "displayName": "Toasted Brown",
+        "canonical": "#5c4632",
+        "tonalRamp": [
+          "#2d2620",
+          "#524335",
+          "#795f48",
+          "#a37c59",
+          "#b59a81",
+          "#c7b7a9",
+          "#ddd5ce",
+          "#f4f2f1"
+        ]
+      },
+      "ketchup-red": {
+        "role": "primary",
+        "displayName": "Ketchup Red",
+        "canonical": "#c0261a",
+        "tonalRamp": [
+          "#371815",
+          "#68241f",
+          "#9f2b22",
+          "#dd2d1f",
+          "#dd6258",
+          "#e09690",
+          "#e8c5c2",
+          "#f7eeee"
+        ]
+      },
+      "ketchup-pressed": {
+        "role": "primary",
+        "displayName": "Ketchup Pressed",
+        "canonical": "#8f1b12",
+        "tonalRamp": [
+          "#371815",
+          "#69231e",
+          "#a12a21",
+          "#de2b1d",
+          "#df6157",
+          "#e0958f",
+          "#e9c4c2",
+          "#f7eeee"
+        ]
+      },
+      "ketchup-wash": {
+        "role": "primary",
+        "displayName": "Ketchup Wash",
+        "canonical": "#fbe3df",
+        "tonalRamp": [
+          "#381a15",
+          "#69291e",
+          "#a13320",
+          "#df381d",
+          "#df6a57",
+          "#e19b8f",
+          "#e9c7c2",
+          "#f7efee"
+        ]
+      },
+      "pickle-green": {
+        "role": "secondary",
+        "displayName": "Pickle Green",
+        "canonical": "#1f6b3a",
+        "tonalRamp": [
+          "#1a3223",
+          "#295e3c",
+          "#338e53",
+          "#39c26a",
+          "#6bcb8d",
+          "#9bd5b0",
+          "#c7e3d1",
+          "#eff5f1"
+        ]
+      },
+      "pickle-wash": {
+        "role": "secondary",
+        "displayName": "Pickle Wash",
+        "canonical": "#e3f1e6",
+        "tonalRamp": [
+          "#1f2e22",
+          "#33543a",
+          "#457c51",
+          "#54a766",
+          "#7eb88a",
+          "#a7c9ae",
+          "#cdddd0",
+          "#f0f4f1"
+        ]
+      },
+      "mustard-yellow": {
+        "role": "tertiary",
+        "displayName": "Mustard Yellow",
+        "canonical": "#e8b10f",
+        "tonalRamp": [
+          "#3a3013",
+          "#6e5819",
+          "#a98418",
+          "#ebb410",
+          "#e8c14e",
+          "#e6cf8a",
+          "#ebe0bf",
+          "#f7f5ed"
+        ]
+      },
+      "charcoal-grill": {
+        "role": "neutral",
+        "displayName": "Charcoal Grill",
+        "canonical": "#3d2817",
+        "tonalRamp": [
+          "#30251c",
+          "#59412e",
+          "#865d3b",
+          "#b67845",
+          "#c29773",
+          "#d0b5a0",
+          "#e0d4ca",
+          "#f5f2f0"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Featured Today's Sales figure only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "KPI and stat values."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Topbar page title, modal and auth headings."
+      },
+      "title-sm": {
+        "displayName": "Title Small",
+        "purpose": "Panel headings and all cart/payment totals."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Inputs, list content, quantities."
+      },
+      "body-sm": {
+        "displayName": "Body Small",
+        "purpose": "Alerts, helper and muted text."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field and KPI labels, metadata."
+      },
+      "label-caps": {
+        "displayName": "Label Caps",
+        "purpose": "Role labels and the featured badge (uppercase)."
+      }
+    },
+    "shadows": [
+      {
+        "name": "featured-lift",
+        "value": "0 10px 24px rgba(44, 29, 17, 0.16)",
+        "purpose": "Only the dark featured Today's Sales card."
+      },
+      {
+        "name": "focus-mustard",
+        "value": "0 0 0 3px #e8b10f",
+        "purpose": "Focus ring on inputs and interactive controls."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state-change",
+        "value": "0.15s-0.16s ease",
+        "purpose": "Background, border and color changes on hover/focus."
+      },
+      {
+        "name": "press",
+        "value": "transform 0.08s ease; translateY(1px)",
+        "purpose": "Button press-down."
+      },
+      {
+        "name": "drawer",
+        "value": "transform 0.2s ease",
+        "purpose": "Off-canvas sidebar at 820px and below."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "prefers-reduced-motion: reduce",
+        "purpose": "Skeleton shimmer stops."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone",
+        "value": "600px"
+      },
+      {
+        "name": "phone-wide",
+        "value": "640px"
+      },
+      {
+        "name": "drawer",
+        "value": "820px"
+      },
+      {
+        "name": "tablet",
+        "value": "1024px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Default primary action everywhere except paying.",
+      "html": "<button class=\"ds-btn-primary\">Save product</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:var(--touch,44px);padding:10px 15px;border:none;border-radius:var(--r-sm,12px);background:var(--ink,#2a1d12);color:var(--on-ink,#fff);font-family:var(--font-text);font-size:.92rem;font-weight:700;cursor:pointer;transition:background-color .16s ease,transform .08s ease}.ds-btn-primary:hover{background:var(--ink-muted,#5c4632)}.ds-btn-primary:active{transform:translateY(1px)}.ds-btn-primary:focus-visible{outline:none;box-shadow:0 0 0 3px var(--mustard,#e8b10f)}"
+    },
+    {
+      "name": "Pay Button",
+      "kind": "button",
+      "refersTo": "button-pay",
+      "description": "The one red money action on the Orders screen; 56px tall.",
+      "html": "<button class=\"ds-btn-pay\">Pay ₱185.00</button>",
+      "css": ".ds-btn-pay{display:inline-flex;align-items:center;justify-content:center;min-height:var(--pay,56px);padding:10px 22px;border:none;border-radius:var(--r-sm,12px);background:var(--ketchup,#c0261a);color:var(--on-ketchup,#fff);font-family:var(--font-text);font-size:1rem;font-weight:700;white-space:nowrap;cursor:pointer;transition:background-color .16s ease,transform .08s ease}.ds-btn-pay:hover,.ds-btn-pay:active{background:var(--ketchup-pressed,#8f1b12)}.ds-btn-pay:active{transform:translateY(1px)}.ds-btn-pay:focus-visible{outline:none;box-shadow:0 0 0 3px var(--mustard,#e8b10f)}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Neutral actions: Cancel, Show more, filters.",
+      "html": "<button class=\"ds-btn-secondary\">Show more</button>",
+      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;justify-content:center;min-height:var(--touch,44px);padding:10px 15px;border:1px solid var(--control-border,#8a7560);border-radius:var(--r-sm,12px);background:var(--surface,#fff);color:var(--ink,#2a1d12);font-family:var(--font-text);font-size:.92rem;font-weight:700;cursor:pointer;transition:background-color .16s ease}.ds-btn-secondary:hover{background:var(--bg,#f7f0e4)}.ds-btn-secondary:focus-visible{outline:none;box-shadow:0 0 0 3px var(--mustard,#e8b10f)}"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive or disabling actions.",
+      "html": "<button class=\"ds-btn-danger\">Disable</button>",
+      "css": ".ds-btn-danger{display:inline-flex;align-items:center;justify-content:center;min-height:var(--touch,44px);padding:10px 15px;border:1px solid var(--ketchup,#c0261a);border-radius:var(--r-sm,12px);background:var(--ketchup-soft,#fbe3df);color:var(--ketchup,#c0261a);font-family:var(--font-text);font-size:.92rem;font-weight:700;cursor:pointer}.ds-btn-danger:focus-visible{outline:none;box-shadow:0 0 0 3px var(--mustard,#e8b10f)}"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "All form fields; mustard ring on focus.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Customer name</span><input class=\"ds-input\" placeholder=\"Optional\"></label>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:6px;font-family:var(--font-text)}.ds-field-label{font-size:.85rem;font-weight:600;color:var(--ink-muted,#5c4632)}.ds-input{min-height:var(--touch,44px);padding:11px 13px;border:1px solid var(--control-border,#8a7560);border-radius:var(--r-sm,12px);background:var(--surface,#fff);color:var(--ink,#2a1d12);font:inherit;font-size:.95rem;transition:border-color .16s ease,box-shadow .16s ease}.ds-input::placeholder{color:var(--ink-muted,#5c4632);opacity:.7}.ds-input:focus{outline:none;border-color:var(--ink,#2a1d12);box-shadow:0 0 0 3px var(--mustard,#e8b10f)}"
+    },
+    {
+      "name": "Category Chip",
+      "kind": "chip",
+      "refersTo": "chip-category",
+      "description": "Menu category filter on the Orders screen.",
+      "html": "<div class=\"ds-chips\"><button class=\"ds-chip is-active\">All</button><button class=\"ds-chip\">Hotdogs</button><button class=\"ds-chip\">Sides</button></div>",
+      "css": ".ds-chips{display:flex;gap:8px;flex-wrap:wrap}.ds-chip{min-height:var(--touch,44px);padding:8px 16px;border:1px solid var(--control-border,#8a7560);border-radius:var(--r-pill,999px);background:var(--surface,#fff);color:var(--ink,#2a1d12);font-family:var(--font-text);font-weight:700;cursor:pointer}.ds-chip:hover{background:var(--bg,#f7f0e4)}.ds-chip.is-active{background:var(--ink,#2a1d12);border-color:var(--ink,#2a1d12);color:var(--on-ink,#fff)}.ds-chip:focus-visible{outline:none;box-shadow:0 0 0 3px var(--mustard,#e8b10f)}"
+    },
+    {
+      "name": "Status Tags",
+      "kind": "chip",
+      "refersTo": "tag-success",
+      "description": "Condiment-coded status pills.",
+      "html": "<div class=\"ds-tags\"><span class=\"ds-tag ds-tag-ok\">Available</span><span class=\"ds-tag ds-tag-warn\">Preparing</span><span class=\"ds-tag ds-tag-off\">Unavailable</span><span class=\"ds-tag ds-tag-neutral\">Cashier</span></div>",
+      "css": ".ds-tags{display:flex;gap:8px;flex-wrap:wrap}.ds-tag{display:inline-flex;padding:3px 10px;border-radius:var(--r-pill,999px);font-family:var(--font-text);font-size:.78rem;font-weight:700;white-space:nowrap}.ds-tag-ok{background:var(--fresh-soft,#e3f1e6);color:var(--fresh,#1f6b3a)}.ds-tag-warn{background:var(--mustard,#e8b10f);color:var(--ink,#2a1d12)}.ds-tag-off{background:var(--ketchup-soft,#fbe3df);color:var(--ketchup,#c0261a)}.ds-tag-neutral{background:var(--bg,#f7f0e4);color:var(--ink-muted,#5c4632)}"
+    },
+    {
+      "name": "Menu Product Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Flat white card on cream with a 4:3 photo well and a Fredoka price in ketchup.",
+      "html": "<article class=\"ds-card\"><div class=\"ds-card-media\"></div><div class=\"ds-card-body\"><div class=\"ds-card-row\"><strong class=\"ds-card-title\">Cheesy Hotdog</strong><span class=\"ds-card-price\">₱65.00</span></div><button class=\"ds-card-add\">Add</button></div></article>",
+      "css": ".ds-card{width:220px;background:var(--surface,#fff);border:1px solid var(--line,#e8dcc6);border-radius:var(--r-lg,18px);overflow:hidden;font-family:var(--font-text);transition:border-color .15s ease}.ds-card:hover{border-color:var(--control-border,#8a7560)}.ds-card-media{aspect-ratio:4/3;background:var(--bg,#f7f0e4);border-bottom:1px solid var(--line,#e8dcc6)}.ds-card-body{padding:12px;display:flex;flex-direction:column;gap:10px}.ds-card-row{display:flex;justify-content:space-between;gap:8px}.ds-card-title{font-family:var(--font-display);font-weight:600;color:var(--ink,#2a1d12)}.ds-card-price{font-family:var(--font-display);font-weight:700;color:var(--ketchup,#c0261a);white-space:nowrap}.ds-card-add{min-height:var(--touch,44px);border:none;border-radius:var(--r-sm,12px);background:var(--ink,#2a1d12);color:var(--on-ink,#fff);font-weight:700;cursor:pointer}.ds-card-add:hover{background:var(--ink-muted,#5c4632)}.ds-card-add:focus-visible{outline:none;box-shadow:0 0 0 3px var(--mustard,#e8b10f)}"
+    },
+    {
+      "name": "Sidebar Navigation",
+      "kind": "nav",
+      "refersTo": "nav-link",
+      "description": "44px links; active = ketchup wash with ketchup text.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-link is-active\" href=\"#\">Orders</a><a class=\"ds-nav-link\" href=\"#\">Order Queue <span class=\"ds-nav-badge\">3</span></a><a class=\"ds-nav-link\" href=\"#\">Transactions</a></nav>",
+      "css": ".ds-nav{display:flex;flex-direction:column;gap:6px;width:230px;padding:16px;background:var(--surface,#fff);border-right:1px solid var(--line,#e8dcc6);font-family:var(--font-text)}.ds-nav-link{display:flex;align-items:center;justify-content:space-between;min-height:var(--touch,44px);padding:10px 12px;border-radius:var(--r-sm,12px);color:var(--ink-muted,#5c4632);font-size:.92rem;font-weight:600;text-decoration:none;transition:background-color .15s ease,color .15s ease}.ds-nav-link:hover{background:var(--bg,#f7f0e4);color:var(--ink,#2a1d12)}.ds-nav-link.is-active{background:var(--ketchup-soft,#fbe3df);color:var(--ketchup,#c0261a);font-weight:700}.ds-nav-badge{padding:1px 8px;border-radius:999px;background:var(--ketchup,#c0261a);color:#fff;font-size:.75rem;font-weight:700}.ds-nav-link:focus-visible{outline:none;box-shadow:0 0 0 3px var(--mustard,#e8b10f)}"
+    },
+    {
+      "name": "Quantity Stepper",
+      "kind": "custom",
+      "refersTo": "button-secondary",
+      "description": "Signature thumb-sized -/+ capsule with a red remove button.",
+      "html": "<div class=\"ds-qty-row\"><div class=\"ds-qty\"><button class=\"ds-qty-btn\" aria-label=\"Decrease\">−</button><span class=\"ds-qty-val\">2</span><button class=\"ds-qty-btn\" aria-label=\"Increase\">+</button></div><button class=\"ds-qty-remove\" aria-label=\"Remove\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14\"/></svg></button></div>",
+      "css": ".ds-qty-row{display:flex;gap:8px;align-items:center;font-family:var(--font-text)}.ds-qty{display:inline-flex;align-items:center;background:var(--surface,#fff);border:1px solid var(--control-border,#8a7560);border-radius:var(--r-sm,12px);overflow:hidden}.ds-qty-btn{width:var(--touch,44px);height:var(--touch,44px);border:none;background:transparent;color:var(--ink,#2a1d12);font-size:1.1rem;font-weight:700;cursor:pointer}.ds-qty-btn:hover,.ds-qty-btn:active{background:var(--bg,#f7f0e4)}.ds-qty-val{min-width:36px;text-align:center;font-size:.95rem;font-weight:700}.ds-qty-remove{display:grid;place-items:center;width:var(--touch,44px);height:var(--touch,44px);border:1px solid var(--ketchup,#c0261a);border-radius:var(--r-sm,12px);background:var(--ketchup-soft,#fbe3df);color:var(--ketchup,#c0261a);cursor:pointer}.ds-qty-btn:focus-visible{outline:none;box-shadow:0 0 0 3px var(--mustard,#e8b10f)}.ds-qty-remove:focus-visible{outline:none;box-shadow:0 0 0 3px var(--mustard,#e8b10f)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Condiment Counter",
+    "overview": "The interface is a clean stall counter: warm cream paper, white wrappers laid on it, brown ink for everything you read. Color is applied like condiments. Each one has a single job and is used sparingly. Ketchup red means *pay* or *you are here*. Mustard yellow means *attention*: the focus ring and warning tags. Pickle green means *done* or *good*. When a screen gets busy, the condiments are what the eye finds first, so they must never be spent on decoration.\n\nDensity is set by the rush-hour counter, not by a desktop dashboard. Every tappable thing is at least 44px tall, the Pay button is 56px, and surfaces are flat white cards with a 1px napkin-colored border, never shadows. Personality comes from two places only: the rounded, friendly Fredoka on headings and prices, and the generous corner radii. Everything else stays plain so a hurried cashier can work one-handed on a phone.\n\nThe system is light-only (`data-theme=\"light\"` on `<html>`). There is no dark theme.",
+    "keyCharacteristics": [
+      "Warm cream ground (Bun Cream) with white cards and brown text; no pure black, no cool greys.",
+      "Three condiment signals with fixed meanings: red = pay/active/danger, yellow = focus/warning, green = success/available.",
+      "Flat by default: 1px borders separate surfaces; one shadow exists in the whole system.",
+      "Chunky and friendly controls: 44px minimum, 12–18px corners, bold labels.",
+      "Fredoka for headings and every money figure; Nunito for everything else."
+    ],
+    "rules": [
+      {
+        "name": "The One Job Per Condiment Rule",
+        "body": "Red, yellow and green each mean exactly one thing (pay/active/danger, attention, success). Never use a condiment color to decorate, and never swap meanings, such as green for a primary action.",
+        "section": "colors"
+      },
+      {
+        "name": "The Red Means Pay Rule",
+        "body": "On the Orders screen, the only filled red controls are Pay and the payment window's \"Yes, Payment Received\" button. Menu prices are Burnt Ink, and other primary actions use Burnt Ink.",
+        "section": "colors"
+      },
+      {
+        "name": "The Money Is Fredoka Rule",
+        "body": "Every peso amount the cashier or manager reads (prices, line totals, cart total, payment total, KPI values) is set in Fredoka 700. Body text never is.",
+        "section": "typography"
+      },
+      {
+        "name": "The Thumb Reach Rule",
+        "body": "On phones, the money action lives at the bottom of the screen (the mobile cart bar), never only at the top.",
+        "section": "layout"
+      },
+      {
+        "name": "The Flat Counter Rule",
+        "body": "No new shadows. If something needs to stand out, give it a border, a tone change or a condiment, not elevation.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** keep every tappable control at least 44px (`--touch`) and the money action at 56px (`--pay`).",
+      "**Do** reference the tokens (`--ketchup`, `--ink`, `--line`, `--r-sm`…) in new CSS; never hard-code their hex values.",
+      "**Do** set prices and totals in Fredoka 700 with `white-space: nowrap`.",
+      "**Do** separate surfaces with a 1px Napkin Line border on Wrapper White over Bun Cream.",
+      "**Do** show keyboard focus with the Mustard ring: inputs get an ink border plus a 3px Mustard ring; buttons and links get a 2px Burnt Ink ring inside a 3px Mustard ring (set globally in `frontend/src/orders.css`).",
+      "**Do** put text on Mustard Yellow in Burnt Ink."
+    ],
+    "donts": [
+      "**Don't** add shadows, glassmorphism or `backdrop-filter`; the restyle deliberately removed them.",
+      "**Don't** use Ketchup Red for anything decorative, or put a second filled red button next to Pay.",
+      "**Don't** introduce colors outside the palette. The amber customer-name tag in Transactions (`#fef3c7` / `#92400e`) is an off-token one-off to fold into Mustard or Bun Cream, not a pattern to copy.",
+      "**Don't** use Nunito weight 500. Only 400, 600, 700 and 800 are loaded, so use 600.",
+      "**Don't** add a dark theme by inverting colors. The system is light-only by design today."
+    ]
+  }
+}
