@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { downloadTransactionsPdf, fetchTransactionReceipt, fetchTransactions } from "../api/auth.js";
 import { SkeletonList } from "./Skeleton.jsx";
-import TxnRef from "./TxnRef.jsx";
 import TransactionDetailsPage from "./TransactionDetailsPage.jsx";
 
 const PAGE_SIZE = 5;
+
+function formatCustomerName(txn) {
+  const name = (txn?.customer_name || "").trim();
+  if (!name) return "Walk-in";
+  return name.replace(/(^|\s)([a-z])/g, (_, space, ch) => `${space}${ch.toUpperCase()}`);
+}
 
 function formatCurrency(value) {
   return new Intl.NumberFormat("en-US", {
@@ -195,7 +200,7 @@ export default function TransactionsPage() {
 
         {error && <div className="alert alert-error">{error}</div>}
 
-        <div className="mobile-txn-list">
+        <div className="mobile-txn-list txn-history-list">
           {loading ? (
             <SkeletonList count={5} label="Loading transactions" />
           ) : transactions.length === 0 ? (
@@ -208,11 +213,11 @@ export default function TransactionsPage() {
             transactions.map((txn) => (
               <div
                 key={txn.id}
-                className="mobile-txn-card txn-clickable-row"
+                className="mobile-txn-card txn-compact-card txn-clickable-row"
                 onClick={() => handleOpenDetails(txn.id)}
               >
                 <div className="mobile-txn-top">
-                  <TxnRef reference={txn.reference} />
+                  <strong className="txn-customer-name">{formatCustomerName(txn)}</strong>
                   <strong className="txn-amount">{formatCurrency(txn.total_amount)}</strong>
                 </div>
                 <div className="mobile-txn-bottom">
@@ -246,10 +251,10 @@ export default function TransactionsPage() {
         </div>
 
         <div className="table-wrap desktop-table-only">
-          <table className="users-table">
+          <table className="users-table txn-history-table">
             <thead>
               <tr>
-                <th>Transaction #</th>
+                <th>Customer</th>
                 <th>Cashier</th>
                 <th>Payment Method</th>
                 <th>Items</th>
@@ -282,7 +287,7 @@ export default function TransactionsPage() {
                     onClick={() => handleOpenDetails(txn.id)}
                   >
                     <td>
-                      <TxnRef reference={txn.reference} />
+                      <strong className="txn-customer-name">{formatCustomerName(txn)}</strong>
                     </td>
                     <td>{txn.cashier_display}</td>
                     <td>{formatPaymentLabel(txn)}</td>

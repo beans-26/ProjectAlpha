@@ -1,6 +1,7 @@
 """Serializers for POS products and transaction feeds."""
 
 import json
+import re
 import uuid
 from decimal import Decimal, InvalidOperation
 
@@ -352,6 +353,12 @@ class CheckoutSerializer(serializers.Serializer):
         if cleaned and any(ch.isdigit() for ch in cleaned):
             raise serializers.ValidationError(
                 "Customer name must contain letters only (no numbers)."
+            )
+        if cleaned:
+            cleaned = re.sub(
+                r"(^|\s)([a-z])",
+                lambda m: m.group(1) + m.group(2).upper(),
+                cleaned,
             )
         return cleaned
 

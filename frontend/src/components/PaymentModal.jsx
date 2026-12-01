@@ -250,9 +250,12 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
                     id="customer-name-input"
                     type="text"
                     className="input"
+                    autoCapitalize="words"
                     value={customerName}
                     onChange={(e) => {
-                      const cleaned = e.target.value.replace(/[^a-zA-Z\s.'-]/g, "");
+                      const cleaned = e.target.value
+                        .replace(/[^a-zA-Z\s.'-]/g, "")
+                        .replace(/(^|\s)([a-z])/g, (_, space, ch) => `${space}${ch.toUpperCase()}`);
                       setCustomerName(cleaned);
                     }}
                     onKeyDown={(e) => {

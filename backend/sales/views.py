@@ -286,6 +286,35 @@ class DashboardSummaryView(APIView):
             for item in best_selling_qs
         ]
 
+        completed_item_filter = Q(
+            transaction_items__transaction__status=Transaction.STATUS_COMPLETED
+        )
+        least_selling_qs = (
+            Product.objects.filter(is_active=True)
+            .annotate(
+                units_sold=Coalesce(
+                    Sum("transaction_items__quantity", filter=completed_item_filter), 0
+                ),
+                revenue=Coalesce(
+                    Sum("transaction_items__line_total", filter=completed_item_filter),
+                    Decimal("0.00"),
+                ),
+            )
+            .order_by("units_sold", "revenue", "name")[:5]
+        )
+        least_selling_products = [
+            {
+                "id": item.id,
+                "name": item.name,
+                "sku": item.sku,
+                "category": item.category,
+                "unit_price": _decimal_to_float(item.price),
+                "units_sold": item.units_sold,
+                "revenue": _decimal_to_float(item.revenue),
+            }
+            for item in least_selling_qs
+        ]
+
         recent_txns_qs = (
             Transaction.objects.select_related("cashier")
             .annotate(items_count=Coalesce(Sum("items__quantity"), 0))
@@ -316,6 +345,7 @@ class DashboardSummaryView(APIView):
             "monthly_series": monthly_series,
             "annual_series": annual_series,
             "best_selling_products": best_selling_products,
+            "least_selling_products": least_selling_products,
             "recent_transactions": recent_transactions,
         }, status=status.HTTP_200_OK)
 
@@ -435,11 +465,6 @@ class TransactionListView(APIView):
                 date_label=date_str or "all dates",
                 count=agg["count"] or 0,
                 total=agg["total_revenue"] or Decimal("0"),
-                summaries=[
-                    ("Daily (today)", _summarize_period(timezone.localdate(), timezone.localdate())),
-                    ("Weekly (last 7 days)", _summarize_period(timezone.localdate() - timedelta(days=6), timezone.localdate())),
-                    ("Monthly (last 30 days)", _summarize_period(timezone.localdate() - timedelta(days=29), timezone.localdate())),
-                ],
                 downloaded_by=(
                     f"{request.user.get_full_name().strip() or request.user.username} "
                     f"({request.user.username})"

@@ -147,14 +147,19 @@ export default function OrderQueuePage() {
                   }
                 }}
               >
-                <div className="queue-card-top">
-                  <div className="queue-time-row">
-                    <strong className="queue-ref">
-                      {formatTicketNumber(order.reference)}
-                    </strong>
-                    <span className="queue-time">
-                      {formatOrderTime(order.created_at)}
+                <div className="qcard">
+                  <div className="qcard-main">
+                    <strong className="qcard-name">{order.customer_name || "Walk-in"}</strong>
+                    <span className="qcard-items">
+                      {items
+                        .map(
+                          (it) =>
+                            `${it.quantity}× ${it.product_name}${it.variant_name ? ` (${it.variant_name})` : ""}`
+                        )
+                        .join(", ")}
                     </span>
+                  </div>
+                  <div className="qcard-side">
                     <span
                       className={`tag queue-status-chip ${
                         order.queue_status === "preparing" ? "tag-warning" : "tag-active"
@@ -166,41 +171,17 @@ export default function OrderQueuePage() {
                           ? "Ready"
                           : "Served"}
                     </span>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm queue-serve-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedOrder(order);
+                      }}
+                    >
+                      View Details
+                    </button>
                   </div>
-                </div>
-
-                <div className="queue-summary-line">
-                  <span className="queue-customer-inline">
-                    <span className="muted">Customer:</span>{" "}
-                    <strong>{order.customer_name || "Walk-in"}</strong>
-                  </span>
-                  {items[0] && (
-                    <span className="queue-item-inline">
-                      <strong>{items[0].quantity}×</strong> {items[0].product_name}
-                      {items[0].variant_name ? ` (${items[0].variant_name})` : ""}
-                      {items.length > MAX_PREVIEW_ITEMS && (
-                        <span className="queue-more-items">
-                          {" "}+{items.length - MAX_PREVIEW_ITEMS} more
-                        </span>
-                      )}
-                    </span>
-                  )}
-                </div>
-
-                <div className="queue-card-footer">
-                  <span className="queue-total">
-                    Total: <strong>{formatCurrency(order.total_amount)}</strong>
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm queue-serve-btn"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedOrder(order);
-                    }}
-                  >
-                    View Details
-                  </button>
                 </div>
               </article>
             );

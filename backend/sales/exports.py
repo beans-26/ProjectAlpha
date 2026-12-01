@@ -259,26 +259,12 @@ def build_transactions_pdf(transactions, date_label, count, total, downloaded_by
         )
 
     header = f"{'Reference':<20} {'Cashier':<11} {'Items':>5}  {'Total (PHP)':>12}"
-    summary_lines = []
-    if summaries:
-        summary_lines = [
-            ("heading", "Sales Summary"),
-            ("body", f"{'Period':<26} {'Orders':>6} {'Units':>7}  {'Total (PHP)':>12}"),
-            ("body", "-" * len(header)),
-        ]
-        for label, sm in summaries:
-            summary_lines.append((
-                "body",
-                f"{label:<26} {sm['transactions_count']:>6} {sm['units_sold']:>7}  {sm['total_sales']:>12,.2f}",
-            ))
-        summary_lines.append(("blank", ""))
     lines = [
         ("title", "Hotdog ni Besh POS - Transaction History"),
         ("sub", f"Date: {date_label}"),
         ("sub", f"Orders: {count}"),
         ("sub", f"Downloaded by: {downloaded_by}"),
         ("blank", ""),
-        *summary_lines,
         ("heading", "Orders"),
         ("body", header),
         ("body", "-" * len(header)),

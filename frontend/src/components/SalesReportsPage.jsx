@@ -356,9 +356,6 @@ function ProductAnalyticsTab() {
     products_with_sales: 0,
   };
   const bestSelling = data?.best_selling || [];
-  const leastSelling = data?.least_selling || [];
-  const allProducts = data?.products || [];
-  const maxUnits = Math.max(...bestSelling.map((p) => p.units_sold), 1);
 
   return (
     <>
@@ -395,84 +392,6 @@ function ProductAnalyticsTab() {
             {bestSelling[0] ? bestSelling[0].name : "No sales yet"}
           </span>
         </article>
-      </div>
-
-      {/* Best / Least selling side by side */}
-      <div className="analytics-two-col">
-        <section className="panel" aria-label="Best-selling products">
-          <div className="panel-header">
-            <div>
-              <h3>Best-Selling Products</h3>
-              <p className="muted">Highest volume items by units sold</p>
-            </div>
-          </div>
-          {bestSelling.length === 0 ? (
-            <p className="muted">No product sales recorded yet.</p>
-          ) : (
-            <ul className="bestseller-list">
-              {bestSelling.map((product, index) => {
-                const widthPct = Math.round((product.units_sold / maxUnits) * 100);
-                return (
-                  <li key={product.id} className="bestseller-item">
-                    <div className="bestseller-top">
-                      <div>
-                        <span className="rank-badge">#{index + 1}</span>
-                        <strong>{product.name}</strong>
-                        <span className="bestseller-sku">
-                          {product.sku} · {product.category}
-                        </span>
-                      </div>
-                      <div className="bestseller-metrics">
-                        <strong>{product.units_sold} sold</strong>
-                        <span>{formatCurrency(product.revenue)}</span>
-                      </div>
-                    </div>
-                    <div className="progress-track">
-                      <div
-                        className="progress-fill"
-                        style={{ width: `${widthPct}%` }}
-                      />
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-
-        <section className="panel" aria-label="Least-selling products">
-          <div className="panel-header">
-            <div>
-              <h3>Least-Selling Products</h3>
-              <p className="muted">Active products with the fewest units sold</p>
-            </div>
-          </div>
-          {leastSelling.length === 0 ? (
-            <p className="muted">No active products found.</p>
-          ) : (
-            <ul className="bestseller-list">
-              {leastSelling.map((product, index) => (
-                <li key={product.id} className="bestseller-item">
-                  <div className="bestseller-top">
-                    <div>
-                      <span className="rank-badge rank-badge-warn">
-                        Low #{index + 1}
-                      </span>
-                      <strong>{product.name}</strong>
-                      <span className="bestseller-sku">
-                        {product.sku} · {product.category}
-                      </span>
-                    </div>
-                    <div className="bestseller-metrics">
-                      <strong>{product.units_sold} sold</strong>
-                      <span>{formatCurrency(product.revenue)}</span>
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
       </div>
     </>
   );

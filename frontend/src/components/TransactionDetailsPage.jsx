@@ -7,6 +7,12 @@ function formatCurrency(value) {
   }).format(Number(value || 0));
 }
 
+function formatCustomerName(name) {
+  const cleaned = (name || "").trim();
+  if (!cleaned) return "";
+  return cleaned.replace(/(^|\s)([a-z])/g, (_, space, ch) => `${space}${ch.toUpperCase()}`);
+}
+
 function formatPaymentLabel(txn) {
   if (txn.payment_method_label) return txn.payment_method_label;
   if (txn.payment_method === "qr") return "QR Payment";
@@ -45,7 +51,7 @@ export default function TransactionDetailsPage({
 
             <div className="txn-title-row" style={{display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%"}}>
               <h2 className="txn-details-title">
-                {transaction.reference.split('-').pop()}
+                {formatCustomerName(transaction.customer_name) || "Walk-in"}
               </h2>
               {(transaction.queue_status === "preparing" || transaction.queue_status === "ready") && (
                 <span className="tag tag-warning" style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>
@@ -77,7 +83,7 @@ export default function TransactionDetailsPage({
             {transaction.customer_name && (
               <div>
                 <dt>Customer</dt>
-                <dd>{transaction.customer_name}</dd>
+                <dd>{formatCustomerName(transaction.customer_name)}</dd>
               </div>
             )}
             <div>
@@ -228,7 +234,10 @@ export default function TransactionDetailsPage({
               <h2 id="serve-confirm-title">Mark as served?</h2>
             </div>
             <p className="muted">
-              Order {(transaction.reference || "").split("-").pop()} will move to Completed.
+              {formatCustomerName(transaction.customer_name)
+                ? `Order for ${formatCustomerName(transaction.customer_name)}`
+                : "This order"}{" "}
+              will move to Completed.
             </p>
             <div className="modal-footer">
               <button
