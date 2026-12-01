@@ -227,6 +227,10 @@ SIMPLE_JWT = {
     "AUTH_HEADER_TYPES": ("Bearer",),
 }
 
+# TESTING ONLY. When set to 1, weak passwords such as admin/admin are allowed to sign in
+# without the forced "change your password" step. Leave unset (off) in production.
+ALLOW_WEAK_PASSWORDS = os.environ.get("ALLOW_WEAK_PASSWORDS", "").strip() == "1"
+
 JWT_ACCESS_COOKIE_NAME = "pa_access"
 JWT_REFRESH_COOKIE_NAME = "pa_refresh"
 JWT_REMEMBER_COOKIE_NAME = "pa_remember"

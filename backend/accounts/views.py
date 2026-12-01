@@ -111,7 +111,9 @@ class LoginView(APIView):
 
         user = serializer.validated_data["user"]
         remember = serializer.validated_data.get("remember", True)
-        must_change = is_weak_password(request.data.get("password", ""), user)
+        must_change = (not settings.ALLOW_WEAK_PASSWORDS) and is_weak_password(
+            request.data.get("password", ""), user
+        )
         refresh = RefreshToken.for_user(user)
         refresh["username"] = user.username
         if must_change:
