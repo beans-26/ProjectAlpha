@@ -191,16 +191,6 @@ export default function ProductsPage({ user }) {
           <div className="products-panel-top">
             <h2>Product Catalog</h2>
             <div className="products-header-actions">
-              <select
-                className="input products-status-select"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                aria-label="Filter by availability"
-              >
-                <option value="">All Statuses</option>
-                <option value="available">Available</option>
-                <option value="unavailable">Unavailable</option>
-              </select>
               {isAdmin && (
                 <button
                   type="button"

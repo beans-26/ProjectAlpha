@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 function formatCurrency(value) {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -20,6 +22,7 @@ export default function TransactionDetailsPage({
   onServe,
   serving = false,
 }) {
+  const [confirmingServe, setConfirmingServe] = useState(false);
   if (!transaction) return null;
 
   const items = transaction.items || [];
@@ -47,6 +50,11 @@ export default function TransactionDetailsPage({
               {(transaction.queue_status === "preparing" || transaction.queue_status === "ready") && (
                 <span className="tag tag-warning" style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>
                   Pending
+                </span>
+              )}
+              {transaction.queue_status === "served" && (
+                <span className="tag tag-active" style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>
+                  Completed
                 </span>
               )}
             </div>
@@ -185,16 +193,17 @@ export default function TransactionDetailsPage({
         </div>
 
         <div className="receipt-actions txn-detail-actions no-print">
-          {onServe && (
+          {onServe && !confirmingServe && (
             <button
               type="button"
               className="btn btn-success txn-back-btn"
-              onClick={onServe}
+              onClick={() => setConfirmingServe(true)}
               disabled={serving}
             >
               {serving ? "Updating..." : "Served"}
             </button>
           )}
+
           <button
             type="button"
             className="btn btn-primary txn-back-btn"
@@ -205,6 +214,46 @@ export default function TransactionDetailsPage({
           </button>
         </div>
       </section>
+
+      {onServe && confirmingServe && (
+        <div className="serve-confirm-backdrop" role="presentation" onClick={() => setConfirmingServe(false)}>
+          <div
+            className="modal-card modal-card-sm serve-confirm-card"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="serve-confirm-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h2 id="serve-confirm-title">Mark as served?</h2>
+            </div>
+            <p className="muted">
+              Order {(transaction.reference || "").split("-").pop()} will move to Completed.
+            </p>
+            <div className="modal-footer">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setConfirmingServe(false)}
+                disabled={serving}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-success"
+                onClick={() => {
+                  setConfirmingServe(false);
+                  onServe();
+                }}
+                disabled={serving}
+              >
+                Yes, marked served
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

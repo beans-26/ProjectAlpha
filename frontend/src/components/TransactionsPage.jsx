@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { fetchTransactionReceipt, fetchTransactions } from "../api/auth.js";
+import { downloadTransactionsPdf, fetchTransactionReceipt, fetchTransactions } from "../api/auth.js";
 import { SkeletonList } from "./Skeleton.jsx";
 import TxnRef from "./TxnRef.jsx";
 import TransactionDetailsPage from "./TransactionDetailsPage.jsx";
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 5;
 
 function formatCurrency(value) {
   return new Intl.NumberFormat("en-US", {
@@ -27,10 +27,10 @@ export default function TransactionsPage() {
   const [summary, setSummary] = useState({ count: 0, total_revenue: 0 });
 
   const [dateFilter, setDateFilter] = useState("");
-  const [paymentFilter, setPaymentFilter] = useState("");
 
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState("");
 
@@ -43,7 +43,6 @@ export default function TransactionsPage() {
     try {
       const data = await fetchTransactions({
         date: dateFilter,
-        paymentMethod: paymentFilter,
         limit: PAGE_SIZE,
       });
       setTransactions(data.transactions || []);
@@ -54,7 +53,7 @@ export default function TransactionsPage() {
     } finally {
       setLoading(false);
     }
-  }, [dateFilter, paymentFilter]);
+  }, [dateFilter]);
 
   useEffect(() => {
     loadTransactions();
@@ -66,7 +65,6 @@ export default function TransactionsPage() {
     try {
       const data = await fetchTransactions({
         date: dateFilter,
-        paymentMethod: paymentFilter,
         limit: PAGE_SIZE,
         offset: transactions.length,
       });
@@ -92,9 +90,20 @@ export default function TransactionsPage() {
     }
   }
 
+  async function handleDownloadPdf() {
+    setExporting(true);
+    setError("");
+    try {
+      await downloadTransactionsPdf({ date: dateFilter });
+    } catch (err) {
+      setError(err.message || "Failed to download the PDF.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   function handleClearFilters() {
     setDateFilter("");
-    setPaymentFilter("");
   }
 
   if (selectedDetails) {
@@ -106,7 +115,7 @@ export default function TransactionsPage() {
     );
   }
 
-  const hasFilters = Boolean(dateFilter || paymentFilter);
+  const hasFilters = Boolean(dateFilter);
 
   return (
     <div className="dashboard-page">
@@ -114,7 +123,7 @@ export default function TransactionsPage() {
         <div className="txn-panel-header">
           <div className="txn-panel-top">
             <h2>Transaction History</h2>
-            <div className="txn-header-actions">
+            <div className="txn-header-actions txn-header-right">
               <div
                 className={`txn-date-icon-btn ${dateFilter ? "is-active" : ""}`}
                 title={dateFilter ? `Filtered: ${dateFilter}` : "Filter by date"}
@@ -150,18 +159,15 @@ export default function TransactionsPage() {
                   aria-label="Filter by date"
                 />
               </div>
-
-              <select
-                className="input txn-payment-select"
-                value={paymentFilter}
-                onChange={(e) => setPaymentFilter(e.target.value)}
-                aria-label="Filter by payment method"
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm txn-pdf-btn"
+                onClick={handleDownloadPdf}
+                disabled={exporting || loading}
               >
-                <option value="">All Payment Methods</option>
-                <option value="cash">Cash</option>
-                <option value="card">Card</option>
-                <option value="ewallet">E-Wallet</option>
-              </select>
+                {exporting ? "Downloading..." : "Download PDF"}
+              </button>
+
             </div>
           </div>
 
@@ -316,9 +322,7 @@ export default function TransactionsPage() {
             onClick={handleLoadMore}
             disabled={loadingMore}
           >
-            {loadingMore
-              ? "Loading..."
-              : `Load more (${transactions.length} of ${summary.count} shown)`}
+            {loadingMore ? "Loading..." : "Show more"}
           </button>
         )}
       </section>

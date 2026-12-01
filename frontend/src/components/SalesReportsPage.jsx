@@ -308,40 +308,7 @@ function SalesReportTab() {
             </article>
           </div>
 
-          {/* Daily breakdown */}
-          <section className="panel">
-            <div className="panel-header">
-              <div>
-                <h3>Daily Breakdown</h3>
-                <p className="muted">Day-by-day totals in selected range</p>
-              </div>
-            </div>
-            <div className="table-wrap report-daily-scroll">
-              <table className="users-table stack-table">
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Orders</th>
-                    <th>Units</th>
-                    <th>Sales</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...period.daily_breakdown].reverse().map((day) => (
-                    <tr key={day.date}>
-                      <td data-label="Date"><strong>{day.date}</strong></td>
-                      <td data-label="Orders">{day.transactions}</td>
-                      <td data-label="Units">{day.units_sold}</td>
-                      <td data-label="Sales">
-                        <strong className="txn-amount">{formatCurrency(day.total_sales)}</strong>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </>
+                  </>
       ) : null}
     </section>
   );
@@ -512,40 +479,39 @@ function ProductAnalyticsTab() {
 }
 
 /* ── Main Page ────────────────────────────────────────────── */
-const TABS = [
-  { id: "report", label: "Sales Report" },
-  { id: "analytics", label: "Product Analytics" },
-];
-
 export default function SalesReportsPage() {
-  const [activeTab, setActiveTab] = useState("report");
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
+
+  async function handleDownloadPdf() {
+    setExporting(true);
+    setExportError("");
+    try {
+      // Daily, Weekly and Monthly totals (not tied to the on-screen dates).
+      await downloadSalesReport({ exportFormat: "pdf" });
+    } catch (err) {
+      setExportError(err.message || "Failed to download the PDF.");
+    } finally {
+      setExporting(false);
+    }
+  }
 
   return (
     <div className="dashboard-page">
-      {/* Tab switcher */}
-      <div className="segmented-control" role="tablist" aria-label="Reports sections">
-        {TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === tab.id}
-            className={`seg-btn ${activeTab === tab.id ? "is-active" : ""}`}
-            onClick={() => setActiveTab(tab.id)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <SalesOverviewSection />
+      <ProductAnalyticsTab />
 
-      {activeTab === "report" ? (
-        <>
-          <SalesOverviewSection />
-          <SalesReportTab />
-        </>
-      ) : (
-        <ProductAnalyticsTab />
-      )}
+      {exportError && <div className="alert alert-error">{exportError}</div>}
+      <div className="txn-bottom-actions">
+        <button
+          type="button"
+          className="btn btn-secondary txn-pdf-btn"
+          onClick={handleDownloadPdf}
+          disabled={exporting}
+        >
+          {exporting ? "Downloading..." : "Download PDF"}
+        </button>
+      </div>
     </div>
   );
 }

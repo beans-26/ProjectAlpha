@@ -426,6 +426,29 @@ class TransactionListView(APIView):
             total_revenue=Coalesce(Sum("total_amount"), Decimal("0.00")),
             count=Count("id"),
         )
+        if (request.query_params.get("export_format") or "").strip().lower() == "pdf":
+            from .exports import build_transactions_pdf
+
+            rows = list(qs[:2000])
+            pdf = build_transactions_pdf(
+                rows,
+                date_label=date_str or "all dates",
+                count=agg["count"] or 0,
+                total=agg["total_revenue"] or Decimal("0"),
+                summaries=[
+                    ("Daily (today)", _summarize_period(timezone.localdate(), timezone.localdate())),
+                    ("Weekly (last 7 days)", _summarize_period(timezone.localdate() - timedelta(days=6), timezone.localdate())),
+                    ("Monthly (last 30 days)", _summarize_period(timezone.localdate() - timedelta(days=29), timezone.localdate())),
+                ],
+                downloaded_by=(
+                    f"{request.user.get_full_name().strip() or request.user.username} "
+                    f"({request.user.username})"
+                ),
+            )
+            response = HttpResponse(pdf, content_type="application/pdf")
+            response["Content-Disposition"] = 'attachment; filename="transactions.pdf"'
+            return response
+
         # Paged: history grows forever, so never send it all at once.
         try:
             limit = min(max(int(request.query_params.get("limit", 50)), 1), 200)
@@ -786,6 +809,7 @@ class SalesReportExportView(APIView):
         if err:
             return Response({"detail": err}, status=status.HTTP_400_BAD_REQUEST)
 
+        # The export covers exactly the range the user selected.
         report = _build_sales_report(start_date, end_date, comp_start, comp_end)
         today = timezone.localdate()
         report["overview"] = {
