@@ -5340,3 +5340,9 @@ input[type="date"].input {
     min-height: var(--touch);
   }
 }
+
+/* Recent transactions: status chip always on its own line (consistent across cards) */
+.mobile-txn-status {
+  width: 100%;
+  margin-top: 4px;
+}

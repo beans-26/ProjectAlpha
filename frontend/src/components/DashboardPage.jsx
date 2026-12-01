@@ -1,7 +1,7 @@
 import { SkeletonDashboard } from "./Skeleton.jsx";
 import TxnRef from "./TxnRef.jsx";
 import { useCallback, useEffect, useState } from "react";
-import { fetchDashboardSummary } from "../api/auth.js";
+import { fetchDashboardSummary, fetchTransactions } from "../api/auth.js";
 
 function formatCurrency(value) {
   return new Intl.NumberFormat("en-US", {
@@ -39,6 +39,10 @@ export default function DashboardPage() {
     return () => clearInterval(intervalId);
   }, [loadSummary]);
 
+  const [moreRecent, setMoreRecent] = useState([]);
+  const [recentHasMore, setRecentHasMore] = useState(null);
+  const [loadingMoreRecent, setLoadingMoreRecent] = useState(false);
+  const [visibleRecent, setVisibleRecent] = useState(3);
   if (loading && !data) {
     return (
       <SkeletonDashboard label="Loading sales dashboard" />
@@ -63,6 +67,28 @@ export default function DashboardPage() {
   const bestSellers = data?.best_selling_products || [];
   const maxUnits = Math.max(...bestSellers.map((item) => item.units_sold), 1);
   const recentTransactions = data?.recent_transactions || [];
+  const allRecent = [...recentTransactions, ...moreRecent];
+  const shownRecent = allRecent.slice(0, visibleRecent);
+  const serverHasMore = recentHasMore ?? recentTransactions.length >= 10;
+  const canShowMore = visibleRecent < allRecent.length || serverHasMore;
+
+  async function handleShowMoreRecent() {
+    if (visibleRecent < allRecent.length) {
+      setVisibleRecent((n) => n + 3);
+      return;
+    }
+    setLoadingMoreRecent(true);
+    try {
+      const page = await fetchTransactions({ limit: 3, offset: allRecent.length });
+      setMoreRecent((prev) => [...prev, ...(page.transactions || [])]);
+      setRecentHasMore(Boolean(page.has_more));
+      setVisibleRecent((n) => n + 3);
+    } catch {
+      // Keep what is on screen; the button stays available to retry.
+    } finally {
+      setLoadingMoreRecent(false);
+    }
+  }
 
   return (
     <div className="dashboard-page">
@@ -206,10 +232,10 @@ export default function DashboardPage() {
         </div>
 
         <div className="mobile-txn-list">
-          {recentTransactions.length === 0 ? (
+          {allRecent.length === 0 ? (
             <p className="muted">No transactions recorded yet.</p>
           ) : (
-            recentTransactions.map((txn) => (
+            shownRecent.map((txn) => (
               <div key={txn.id} className="mobile-txn-card">
                 <div className="mobile-txn-top">
                   <TxnRef reference={txn.reference} />
@@ -229,12 +255,14 @@ export default function DashboardPage() {
                       hour12: true,
                     })}
                   </span>
+                </div>
+                <div className="mobile-txn-status">
                   <span
                     className={`tag ${
                       txn.status === "completed" ? "tag-active" : "tag-warning"
                     }`}
                   >
-                    {txn.status}
+                    {txn.status === "completed" ? "Completed" : txn.status}
                   </span>
                 </div>
               </div>
@@ -256,14 +284,14 @@ export default function DashboardPage() {
               </tr>
             </thead>
             <tbody>
-              {recentTransactions.length === 0 ? (
+              {allRecent.length === 0 ? (
                 <tr>
                   <td colSpan="7" className="table-empty">
                     No transactions recorded yet.
                   </td>
                 </tr>
               ) : (
-                recentTransactions.map((txn) => (
+                shownRecent.map((txn) => (
                   <tr key={txn.id}>
                     <td>
                       <TxnRef reference={txn.reference} />
@@ -294,6 +322,17 @@ export default function DashboardPage() {
             </tbody>
           </table>
         </div>
+
+        {canShowMore && (
+          <button
+            type="button"
+            className="btn btn-secondary txn-load-more"
+            onClick={handleShowMoreRecent}
+            disabled={loadingMoreRecent}
+          >
+            {loadingMoreRecent ? "Loading..." : "Show more"}
+          </button>
+        )}
       </section>
     </div>
   );
