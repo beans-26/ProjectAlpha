@@ -42,6 +42,18 @@ def _date_range_bounds(start_date, end_date):
     return start_dt, end_dt
 
 
+def _business_day(now=None):
+    """The sales day runs from 06:00 local time through 05:59 the next day."""
+    now = now or timezone.now()
+    return (timezone.localtime(now) - timedelta(hours=6)).date()
+
+
+def _business_day_bounds(day):
+    tz = timezone.get_current_timezone()
+    start_dt = timezone.make_aware(datetime.combine(day, time(hour=6)), tz)
+    return start_dt, start_dt + timedelta(days=1)
+
+
 def _annotated_products_queryset():
     return Product.objects.prefetch_related("variants").annotate(
         units_sold=Coalesce(Sum("transaction_items__quantity"), 0),
@@ -158,14 +170,16 @@ class DashboardSummaryView(APIView):
 
     def get(self, request):
         now = timezone.now()
-        today = timezone.localdate(now)
+        today = _business_day(now)
         week_start_date = today - timedelta(days=6)
         month_start_date = today - timedelta(days=29)
         year_start_date = today - timedelta(days=364)
 
         completed_txns = Transaction.objects.filter(status=Transaction.STATUS_COMPLETED)
 
-        today_agg = completed_txns.filter(created_at__date=today).aggregate(
+        today_start, today_end = _business_day_bounds(today)
+        today_txns = completed_txns.filter(created_at__gte=today_start, created_at__lt=today_end)
+        today_agg = today_txns.aggregate(
             total=Coalesce(Sum("total_amount"), Decimal("0.00")),
             count=Count("id"),
         )
@@ -175,7 +189,7 @@ class DashboardSummaryView(APIView):
         )
 
         # Hourly breakdown for today (Daily series)
-        today_rows = completed_txns.filter(created_at__date=today).values(
+        today_rows = today_txns.values(
             "created_at", "total_amount"
         )
         hourly_totals = {}
@@ -196,8 +210,9 @@ class DashboardSummaryView(APIView):
                 "transactions": h_count,
             })
 
+        year_start, _ = _business_day_bounds(year_start_date)
         recent_365_qs = completed_txns.filter(
-            created_at__date__gte=year_start_date
+            created_at__gte=year_start, created_at__lt=today_end
         ).values("created_at", "total_amount")
         daily_totals = {}
         daily_counts = {}
@@ -205,7 +220,7 @@ class DashboardSummaryView(APIView):
         monthly_bucket_counts = {}
         for row in recent_365_qs:
             local_dt = timezone.localtime(row["created_at"])
-            row_date = local_dt.date()
+            row_date = (local_dt - timedelta(hours=6)).date()
             daily_totals[row_date] = daily_totals.get(row_date, Decimal("0.00")) + row["total_amount"]
             daily_counts[row_date] = daily_counts.get(row_date, 0) + 1
             ym = (row_date.year, row_date.month)
@@ -531,12 +546,13 @@ class OrderQueueListView(APIView):
             .filter(status=Transaction.STATUS_COMPLETED)
         )
 
-        today = timezone.localdate()
+        today = _business_day()
+        today_start, today_end = _business_day_bounds(today)
         preparing_count = base_qs.filter(queue_status=Transaction.QUEUE_PREPARING).count()
         ready_count = base_qs.filter(queue_status=Transaction.QUEUE_READY).count()
         served_today_count = base_qs.filter(
             queue_status=Transaction.QUEUE_SERVED,
-            created_at__date=today,
+            created_at__gte=today_start, created_at__lt=today_end,
         ).count()
 
         queue_filter = request.query_params.get("status", "active").strip().lower()
@@ -547,7 +563,7 @@ class OrderQueueListView(APIView):
         elif queue_filter == Transaction.QUEUE_SERVED:
             qs = base_qs.filter(
                 queue_status=Transaction.QUEUE_SERVED,
-                created_at__date=today,
+                created_at__gte=today_start, created_at__lt=today_end,
             ).order_by("-created_at", "-id")
         else:
             qs = base_qs.filter(

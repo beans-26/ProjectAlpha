@@ -3,6 +3,7 @@
 import json
 import re
 import uuid
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
@@ -438,7 +439,7 @@ class CheckoutSerializer(serializers.Serializer):
         return attrs
 
     def _generate_reference(self):
-        stamp = timezone.localdate().strftime("%Y%m%d")
+        stamp = (timezone.localtime() - timedelta(hours=6)).date().strftime("%Y%m%d")
         for _ in range(10):
             candidate = f"TXN-{stamp}-{uuid.uuid4().hex[:5].upper()}"
             if not Transaction.objects.filter(reference=candidate).exists():
