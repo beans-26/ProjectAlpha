@@ -29,7 +29,7 @@ from django.db import transaction as db_transaction
 from django.db.models import Max
 from django.utils import timezone
 
-from .models import Product, ProductVariant, Transaction, TransactionItem
+from .models import OnlineOrder, Product, ProductVariant, Transaction, TransactionItem
 
 logger = logging.getLogger(__name__)
 
@@ -172,6 +172,7 @@ _COUNTER_MODELS = {
     COLL_USERS: lambda: get_user_model(),
     COLL_PRODUCTS: lambda: Product,
     COLL_TRANSACTIONS: lambda: Transaction,
+    "online_orders": lambda: OnlineOrder,
     "variants": lambda: ProductVariant,
 }
 

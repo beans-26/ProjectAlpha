@@ -148,3 +148,182 @@ class TransactionItem(models.Model):
 
     def __str__(self):
         return f"{self.quantity}x {self.product_name or self.product.name}"
+
+
+class ShopSettings(models.Model):
+    """Single-row shop configuration for online ordering (always pk=1)."""
+
+    SINGLETON_ID = 1
+
+    payment_qr = models.ImageField(upload_to="shop/", blank=True, null=True)
+    payment_account_name = models.CharField(max_length=120, blank=True, default="")
+    payment_instructions = models.TextField(blank=True, default="")
+    shop_name = models.CharField(max_length=120, blank=True, default="Hotdog ni Besh")
+    shop_email = models.EmailField(blank=True, default="")
+    shop_address = models.TextField(blank=True, default="")
+    contact_info = models.CharField(max_length=200, blank=True, default="")
+    operating_hours = models.CharField(max_length=200, blank=True, default="")
+    # Off by default so nothing goes live until the admin turns it on.
+    online_ordering_open = models.BooleanField(default=False)
+
+    def __str__(self):
+        return "Shop settings"
+
+    @classmethod
+    def current(cls):
+        obj, _ = cls.objects.get_or_create(pk=cls.SINGLETON_ID)
+        return obj
+
+
+class OnlineOrder(models.Model):
+    """Customer order placed on the public website and paid by static QR.
+
+    Payment status and order status are separate fields on purpose: payment
+    verification never changes the preparation flow by itself.
+    """
+
+    PAYMENT_PENDING = "pending_verification"
+    PAYMENT_VERIFIED = "verified"
+    PAYMENT_REJECTED = "rejected"
+    PAYMENT_CHOICES = (
+        (PAYMENT_PENDING, "Pending verification"),
+        (PAYMENT_VERIFIED, "Verified"),
+        (PAYMENT_REJECTED, "Rejected"),
+    )
+
+    STATUS_PREPARING = "preparing"
+    STATUS_READY = "ready_for_pickup"
+    STATUS_COMPLETED = "completed"
+    STATUS_CANCELLED = "cancelled"
+    STATUS_CHOICES = (
+        (STATUS_PREPARING, "Preparing"),
+        (STATUS_READY, "Ready for pickup"),
+        (STATUS_COMPLETED, "Completed"),
+        (STATUS_CANCELLED, "Cancelled"),
+    )
+
+    # Assigned from the global id counter, so it is sequential and unique on every instance.
+    order_number = models.CharField(max_length=20, unique=True, blank=True, null=True)
+    # Secret, unguessable key for the public tracking page. Never derived from the order number.
+    tracking_token = models.CharField(max_length=64, unique=True, editable=False)
+    idempotency_key = models.CharField(
+        max_length=64, unique=True, null=True, blank=True, editable=False
+    )
+    customer_name = models.CharField(max_length=120)
+    customer_phone = models.CharField(max_length=30)
+    customer_email = models.EmailField()
+    total_amount = models.DecimalField(max_digits=12, decimal_places=2)
+    payment_status = models.CharField(
+        max_length=30, choices=PAYMENT_CHOICES, default=PAYMENT_PENDING, db_index=True
+    )
+    order_status = models.CharField(
+        max_length=30, choices=STATUS_CHOICES, default=STATUS_PREPARING, db_index=True
+    )
+    # Reference number typed in by the cashier after checking the shop account.
+    reference_number = models.CharField(max_length=64, blank=True, default="")
+    rejection_reason = models.TextField(blank=True, default="")
+    verified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="verified_online_orders",
+    )
+    verified_at = models.DateTimeField(null=True, blank=True)
+    # Set when the payment is verified: the matching POS record used by Sales Analytics.
+    transaction = models.OneToOneField(
+        Transaction,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="online_order",
+    )
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+
+    def __str__(self):
+        return self.order_number or f"Online order #{self.pk}"
+
+
+class OnlineOrderItem(models.Model):
+    """One product line of an online order, with a snapshot of its name and price."""
+
+    order = models.ForeignKey(OnlineOrder, on_delete=models.CASCADE, related_name="items")
+    product = models.ForeignKey(
+        Product, null=True, blank=True, on_delete=models.SET_NULL, related_name="online_order_items"
+    )
+    product_name = models.CharField(max_length=120)
+    sku = models.CharField(max_length=40, blank=True, default="")
+    variant_name = models.CharField(max_length=120, blank=True, default="")
+    quantity = models.PositiveIntegerField(default=1)
+    unit_price = models.DecimalField(max_digits=10, decimal_places=2)
+    line_total = models.DecimalField(max_digits=12, decimal_places=2)
+
+    def __str__(self):
+        return f"{self.quantity}x {self.product_name}"
+
+
+class ReceiptSubmission(models.Model):
+    """A payment screenshot sent by the customer. A rejected order can have up to 3."""
+
+    MAX_SUBMISSIONS = 3
+
+    order = models.ForeignKey(OnlineOrder, on_delete=models.CASCADE, related_name="receipts")
+    sequence = models.PositiveSmallIntegerField(default=1)
+    image = models.ImageField(upload_to="receipts/", blank=True, null=True)
+    submitted_at = models.DateTimeField(default=timezone.now)
+    # Set when the receipt images are cleaned up after the order closes.
+    image_deleted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("order_id", "sequence")
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order", "sequence"], name="unique_receipt_sequence_per_order"
+            ),
+        ]
+
+    def __str__(self):
+        return f"Receipt {self.sequence} for order {self.order_id}"
+
+
+class EmailLog(models.Model):
+    """One row per customer email. The unique key stops the same email going out twice."""
+
+    EVENT_RECEIVED = "order_received"
+    EVENT_CONFIRMED = "payment_confirmed"
+    EVENT_REJECTED = "payment_rejected"
+    EVENT_READY = "ready_for_pickup"
+    EVENT_COMPLETED = "order_completed"
+    EVENT_CHOICES = (
+        (EVENT_RECEIVED, "Order received"),
+        (EVENT_CONFIRMED, "Payment confirmed"),
+        (EVENT_REJECTED, "Payment rejected"),
+        (EVENT_READY, "Ready for pickup"),
+        (EVENT_COMPLETED, "Order completed"),
+    )
+
+    STATUS_SENT = "sent"
+    STATUS_FAILED = "failed"
+    STATUS_CHOICES = ((STATUS_SENT, "Sent"), (STATUS_FAILED, "Failed"))
+
+    order = models.ForeignKey(OnlineOrder, on_delete=models.CASCADE, related_name="emails")
+    event = models.CharField(max_length=30, choices=EVENT_CHOICES)
+    # Distinguishes e.g. the second "payment rejected" email from the first.
+    resubmission_number = models.PositiveSmallIntegerField(default=0)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_FAILED)
+    error = models.CharField(max_length=300, blank=True, default="")
+    attempted_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ("order_id", "attempted_at", "id")
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order", "event", "resubmission_number"], name="unique_email_per_event"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.event} for order {self.order_id} ({self.status})"

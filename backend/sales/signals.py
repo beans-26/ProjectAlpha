@@ -8,7 +8,7 @@ from django.conf import settings
 from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
 
-from .models import Product, ProductVariant, Transaction
+from .models import OnlineOrder, Product, ProductVariant, Transaction
 from .mongo import (
     COLL_PRODUCTS,
     COLL_TRANSACTIONS,
@@ -39,6 +39,11 @@ def _variant_global_id(sender, instance, **kwargs):
 @receiver(pre_save, sender=Transaction)
 def _transaction_global_id(sender, instance, **kwargs):
     assign_global_id(instance, COLL_TRANSACTIONS)
+
+
+@receiver(pre_save, sender=OnlineOrder)
+def _online_order_global_id(sender, instance, **kwargs):
+    assign_global_id(instance, "online_orders")
 
 
 @receiver(post_save, sender=Product)

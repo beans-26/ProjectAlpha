@@ -3,6 +3,7 @@
 from config.startup import ensure_database_ready
 
 from .mongo import pull_changes
+from .online_sync import pull_online_changes
 
 
 class MongoPullMiddleware:
@@ -15,4 +16,5 @@ class MongoPullMiddleware:
         if request.path.startswith("/api/"):
             ensure_database_ready()
             pull_changes()
+            pull_online_changes()
         return self.get_response(request)

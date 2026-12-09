@@ -31,6 +31,7 @@ def ensure_database_ready() -> None:
         from django.db.migrations.executor import MigrationExecutor
 
         from sales.mongo import ensure_indexes, full_load
+        from sales.online_sync import full_load_online
 
         executor = MigrationExecutor(connection)
         if executor.migration_plan(executor.loader.graph.leaf_nodes()):
@@ -38,6 +39,7 @@ def ensure_database_ready() -> None:
 
         ensure_indexes()
         counts = full_load()
+        counts.update(full_load_online())
         logger.info("Loaded cache from MongoDB Atlas: %s", counts)
 
         # Only a brand-new deployment (no users in Atlas at all) gets the
