@@ -67,6 +67,8 @@ def _context(order: OnlineOrder, event: str) -> dict:
         "payment_status": order.get_payment_status_display(),
         "rejection_reason": order.rejection_reason,
         "intro": INTROS[event],
+        "show_heart": event == EmailLog.EVENT_COMPLETED,
+        "logo_url": f"{settings.SITE_URL}/email-logo.png",
         "heading": SUBJECTS[event],
         "button_label": BUTTON_LABELS.get(event, DEFAULT_BUTTON),
         "track_url": tracking_url(order),

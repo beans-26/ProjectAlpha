@@ -2,7 +2,7 @@
 
 Hi {{ customer_name }},
 
-{{ intro }}
+{{ intro }}{% if show_heart %} <3{% endif %}
 {% if show_summary %}
 Order number: {{ order_number }}
 Payment status: {{ payment_status }}
