@@ -3,7 +3,9 @@
 import io
 import shutil
 import tempfile
+from datetime import datetime
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -268,6 +270,35 @@ class SalesDashboardTests(APITestCase):
         ):
             self.assertIn(key, res.data)
         self.assertIn("annual_sales", res.data["kpis"])
+
+    def test_sales_day_rolls_over_at_6am(self):
+        tz = timezone.get_current_timezone()
+        before_cutoff = timezone.make_aware(datetime(2026, 12, 5, 5, 59), tz)
+        at_cutoff = timezone.make_aware(datetime(2026, 12, 5, 6, 0), tz)
+        Transaction.objects.all().delete()
+        Transaction.objects.create(
+            reference="TXN-BEFORE-6AM", cashier=self.cashier,
+            total_amount=Decimal("10.00"), created_at=before_cutoff,
+        )
+        Transaction.objects.create(
+            reference="TXN-AT-6AM", cashier=self.cashier,
+            total_amount=Decimal("20.00"), created_at=at_cutoff,
+        )
+        self.client.post(
+            self.login_url,
+            {"username": "admin_test2", "password": self.password},
+            format="json",
+        )
+
+        with patch("sales.views.timezone.now", return_value=before_cutoff):
+            before_reset = self.client.get(self.dashboard_url)
+        with patch("sales.views.timezone.now", return_value=at_cutoff):
+            after_reset = self.client.get(self.dashboard_url)
+
+        self.assertEqual(before_reset.data["kpis"]["today_sales"], 10.0)
+        self.assertEqual(before_reset.data["kpis"]["today_transactions"], 1)
+        self.assertEqual(after_reset.data["kpis"]["today_sales"], 20.0)
+        self.assertEqual(after_reset.data["kpis"]["today_transactions"], 1)
 
     def test_product_analytics_and_sales_reports_with_exports(self):
         self.client.post(

@@ -1,6 +1,29 @@
 import { useCallback, useEffect, useState } from "react";
 import logoImg from "../assets/logo.jpg";
-import { fetchOrderQueue, logoutUser } from "../api/auth.js";
+import { fetchOnlineStaffCounts, fetchOrderQueue, logoutUser } from "../api/auth.js";
+
+const ONLINE_POLL_MS = 20000;
+
+/** Two short beeps so a cashier hears a new online order from another room. */
+function playNewOrderSound() {
+  try {
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtor) return;
+    const ctx = new AudioCtor();
+    [0, 0.25].forEach((offset) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = 880;
+      gain.gain.value = 0.15;
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(ctx.currentTime + offset);
+      osc.stop(ctx.currentTime + offset + 0.15);
+    });
+    setTimeout(() => ctx.close(), 1000);
+  } catch {
+    // Browsers may block sound until the cashier taps the page once.
+  }
+}
 
 function getInitials(user) {
   const full = `${user?.first_name || ""} ${user?.last_name || ""}`.trim();
@@ -28,6 +51,13 @@ const NAV_ICONS = {
       <circle cx="9" cy="21" r="1" />
       <circle cx="20" cy="21" r="1" />
       <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
+    </svg>
+  ),
+  online: (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="5" y="2" width="14" height="20" rx="2" />
+      <line x1="12" y1="18" x2="12" y2="18" />
+      <path d="M9 7h6" />
     </svg>
   ),
   queue: (
@@ -80,6 +110,7 @@ export default function MainLayout({
   const [loggingOut, setLoggingOut] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [queueBadgeCount, setQueueBadgeCount] = useState(0);
+  const [onlineBadgeCount, setOnlineBadgeCount] = useState(0);
 
   // Report reminders for admins: last day of the month (monthly) and every Sunday (weekly).
   useEffect(() => {
@@ -114,6 +145,33 @@ export default function MainLayout({
       return () => clearTimeout(timer);
     }
   }, [user?.role]);
+
+  // Online orders waiting for a payment check: badge on the nav item, and a sound when one is new.
+  useEffect(() => {
+    let lastPending = null;
+    let cancelled = false;
+    async function poll() {
+      try {
+        const counts = await fetchOnlineStaffCounts();
+        if (cancelled) return;
+        const pending = counts?.pending || 0;
+        setOnlineBadgeCount(pending);
+        if (lastPending !== null && pending > lastPending) playNewOrderSound();
+        lastPending = pending;
+      } catch {
+        // Ignore transient errors; the badge simply keeps its last value.
+      }
+    }
+    poll();
+    const timer = setInterval(poll, ONLINE_POLL_MS);
+    // The Online Orders page announces each verify/reject so the badge updates at once.
+    window.addEventListener("online-orders-updated", poll);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      window.removeEventListener("online-orders-updated", poll);
+    };
+  }, []);
 
   const refreshQueueCount = useCallback(async () => {
     try {
@@ -152,7 +210,10 @@ export default function MainLayout({
       if (!order) return;
       const customer = order.customer_name || "Customer";
       const code = String(order.reference || "").split("-").pop() || order.reference;
-      const message = `Order #${code} for ${customer} has been Served!`;
+      const message =
+        type === "ready"
+          ? `Order #${code} for ${customer} is ready for pick up.`
+          : `Order #${code} for ${customer} has been Served!`;
       pushToast(message, type || "served");
       refreshQueueCount();
     }
@@ -202,6 +263,7 @@ export default function MainLayout({
       : []),
     { id: "pos", label: "Orders", icon: NAV_ICONS.pos },
     { id: "queue", label: "Order Queue", icon: NAV_ICONS.queue },
+    { id: "online", label: "Online Orders", icon: NAV_ICONS.online },
     { id: "transactions", label: "Transactions", icon: NAV_ICONS.transactions },
     ...(isAdmin
       ? [
@@ -266,6 +328,11 @@ export default function MainLayout({
                 {item.icon}
               </span>
               <span>{item.label}</span>
+              {item.id === "online" && onlineBadgeCount > 0 && (
+                <span className="nav-badge" aria-label={`${onlineBadgeCount} online orders to check`}>
+                  {onlineBadgeCount}
+                </span>
+              )}
               {item.id === "queue" && queueBadgeCount > 0 && (
                 <span className="nav-badge" aria-label={`${queueBadgeCount} pending orders`}>
                   {queueBadgeCount}

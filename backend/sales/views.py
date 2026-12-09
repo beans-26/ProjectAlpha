@@ -18,8 +18,9 @@ from rest_framework.views import APIView
 
 from .exports import build_sales_report_pdf, build_sales_report_xlsx
 
-from .models import Product, Transaction, TransactionItem
+from .models import OnlineOrder, Product, Transaction, TransactionItem
 from .mongo import find_transaction_id_by_key, pull_changes, push_transaction_by_id
+from .online_staff import StaffActionError, set_order_status
 from .serializers import (
     CheckoutSerializer,
     ProductCreateUpdateSerializer,
@@ -608,6 +609,25 @@ class OrderQueueStatusView(APIView):
                 {"detail": "Invalid queue_status. Must be preparing, ready, or served."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        online_order = OnlineOrder.objects.filter(transaction_id=txn.id).first()
+        if online_order is not None:
+            # An online order is moved on through its own steps, so the customer's page and emails stay in step.
+            target = {
+                Transaction.QUEUE_READY: OnlineOrder.STATUS_READY,
+                Transaction.QUEUE_SERVED: OnlineOrder.STATUS_COMPLETED,
+            }.get(next_status)
+            if target is None:
+                return Response(
+                    {"detail": "Online orders can only be marked ready or served here."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            try:
+                set_order_status(online_order.pk, target)
+            except StaffActionError as exc:
+                return Response({"detail": exc.message}, status=exc.http_status)
+            txn.refresh_from_db()
+            return Response(ReceiptSerializer(txn).data, status=status.HTTP_200_OK)
 
         txn.queue_status = next_status
         txn.save(update_fields=["queue_status"])

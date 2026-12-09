@@ -13,6 +13,9 @@ from django.views.static import serve
 
 def serve_media(request, path):
     """Serve uploaded media from the active storage, falling back to bundled backend/media."""
+    # Payment screenshots are private: only staff reach them, through an authenticated endpoint.
+    if path.startswith("receipts/"):
+        raise Http404("Media file not found.")
     get_content_type = getattr(default_storage, "get_content_type", None)
     if get_content_type is not None:
         # Database-backed storage (shared across serverless instances).

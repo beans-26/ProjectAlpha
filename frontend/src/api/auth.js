@@ -362,3 +362,69 @@ export async function downloadTransactionsPdf({ date = "", paymentMethod = "" } 
   link.remove();
   setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
 }
+
+// ---- Online orders (cashier side, Phase 4) ----
+
+export function fetchOnlineStaffCounts() {
+  return authenticatedFetch("/api/sales/online/staff/counts/", { method: "GET" });
+}
+
+export function fetchOnlineStaffOrders(filter = "pending") {
+  return authenticatedFetch(`/api/sales/online/staff/orders/?filter=${encodeURIComponent(filter)}`, {
+    method: "GET",
+  });
+}
+
+function staffOrderAction(orderId, action, body = {}) {
+  return authenticatedFetch(`/api/sales/online/staff/orders/${orderId}/${action}/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function verifyOnlineStaffOrder(orderId, referenceNumber) {
+  return staffOrderAction(orderId, "verify", { reference_number: referenceNumber });
+}
+
+export function rejectOnlineStaffOrder(orderId, reason) {
+  return staffOrderAction(orderId, "reject", { reason });
+}
+
+export function setOnlineStaffOrderStatus(orderId, orderStatus) {
+  return staffOrderAction(orderId, "status", { order_status: orderStatus });
+}
+
+export function resendOnlineStaffEmails(orderId) {
+  return staffOrderAction(orderId, "resend-email");
+}
+
+/** The payment screenshot, as a local blob URL. Staff only; the browser sends the login cookie. */
+export async function fetchOnlineReceiptUrl(orderId, sequence) {
+  let response;
+  try {
+    response = await fetch(
+      `${API_BASE}/api/sales/online/staff/orders/${orderId}/receipts/${sequence}/`,
+      { credentials: "include", cache: "no-cache" }
+    );
+  } catch {
+    throw new ApiError("Couldn't open the screenshot. Check the connection and try again.", 0);
+  }
+  if (!response.ok) {
+    throw new ApiError("Couldn't open the screenshot.", response.status);
+  }
+  return URL.createObjectURL(await response.blob());
+}
+
+// ---- Online ordering settings (admin, Phase 5) ----
+
+export function fetchShopSettings() {
+  return authenticatedFetch("/api/sales/online/settings/", { method: "GET" });
+}
+
+/** `formData` may include payment_qr_file (the new QR image) and any text or switch fields. */
+export function saveShopSettings(formData) {
+  return authenticatedFetch("/api/sales/online/settings/", {
+    method: "PATCH",
+    body: formData,
+  });
+}

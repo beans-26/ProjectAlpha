@@ -178,6 +178,23 @@ STORAGES = {
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+# Customer emails (Gmail SMTP with an app password, set in environment variables only).
+EMAIL_HOST = "smtp.gmail.com"
+EMAIL_PORT = 587
+EMAIL_USE_TLS = True
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "").strip()
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "").strip()
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "").strip() or EMAIL_HOST_USER or "noreply@localhost"
+# On Vercel the SMTP backend is always used, so a missing login fails loudly instead of
+# pretending the email was sent. Locally, without credentials, emails print to the console.
+EMAIL_BACKEND = (
+    "django.core.mail.backends.smtp.EmailBackend"
+    if (EMAIL_HOST_USER or IS_VERCEL)
+    else "django.core.mail.backends.console.EmailBackend"
+)
+# Base address of the public website, used to build tracking links in emails.
+SITE_URL = os.environ.get("SITE_URL", "").strip().rstrip("/") or "http://localhost:5173"
+
 _default_cors = "http://localhost:5173,http://127.0.0.1:5173"
 if VERCEL_PROJECT_PRODUCTION_URL:
     _default_cors += f",https://{VERCEL_PROJECT_PRODUCTION_URL}"

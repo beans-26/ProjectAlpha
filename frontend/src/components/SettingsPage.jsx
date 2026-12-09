@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ApiError, changePassword } from "../api/auth.js";
 import UserManagementPanel from "./Dashboard.jsx";
 import PasswordInput from "./PasswordInput.jsx";
+import OnlineOrderingSettings from "./OnlineOrderingSettings.jsx";
 
 export default function SettingsPage({ user, forcePasswordChange = false, onPasswordChanged }) {
   const [activeTab, setActiveTab] = useState(forcePasswordChange ? "security" : "users");
@@ -92,11 +93,22 @@ export default function SettingsPage({ user, forcePasswordChange = false, onPass
         >
           Admin Settings
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "online"}
+          className={`seg-btn ${activeTab === "online" ? "is-active" : ""}`}
+          onClick={() => setActiveTab("online")}
+        >
+          Online Ordering
+        </button>
       </div>
       )}
 
       {!forcePasswordChange && activeTab === "users" ? (
         <UserManagementPanel user={user} />
+      ) : !forcePasswordChange && activeTab === "online" ? (
+        <OnlineOrderingSettings />
       ) : (
         <section className="panel" aria-label="Admin security settings">
           <div className="panel-header">

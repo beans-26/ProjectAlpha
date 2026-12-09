@@ -1,0 +1,239 @@
+/* Cashier: Online Orders page. Uses the staff app's tokens and panel/button classes from index.css. */
+
+.oo-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.oo-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.oo-count {
+  margin-left: 6px;
+  font-weight: 700;
+}
+
+.oo-empty {
+  padding: 16px 4px;
+}
+
+.oo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.oo-row {
+  width: 100%;
+  min-height: var(--touch);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.oo-row.is-selected {
+  border-color: var(--ketchup);
+}
+
+.oo-row-main,
+.oo-row-side {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.oo-row-side {
+  justify-items: end;
+  flex: 0 0 auto;
+}
+
+.oo-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.oo-head h2 {
+  margin: 0;
+}
+
+.oo-head p {
+  margin: 0;
+}
+
+.oo-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.oo-amount {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 14px 0;
+  padding: 12px 14px;
+  border-radius: var(--r-sm);
+  background: var(--bg);
+}
+
+.oo-amount strong {
+  font-size: 1.4rem;
+}
+
+.oo-facts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.oo-facts div {
+  display: grid;
+  gap: 2px;
+}
+
+.oo-facts dt {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.oo-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.oo-subhead {
+  margin: 16px 0 6px;
+  font-size: 0.95rem;
+}
+
+.oo-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.oo-items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.oo-receipts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.oo-receipt-link {
+  width: 100%;
+  min-height: var(--touch);
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  font: 600 0.95rem var(--font-text);
+  cursor: pointer;
+}
+
+.oo-receipt-link:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.oo-action-box {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+
+.oo-reminder {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--fresh-soft);
+  color: var(--ink);
+  line-height: 1.45;
+}
+
+.oo-wide {
+  width: 100%;
+}
+
+.oo-reject {
+  display: grid;
+  gap: 8px;
+}
+
+.oo-row-buttons {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.oo-email-note {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.oo-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(20, 12, 6, 0.92);
+  overflow: auto;
+}
+
+.oo-viewer-img {
+  max-width: 100%;
+  max-height: 88vh;
+  object-fit: contain;
+  border-radius: var(--r-sm);
+}
+
+.oo-viewer-close {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+}
+
+@media (max-width: 1024px) {
+  .oo-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

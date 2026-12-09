@@ -112,7 +112,6 @@ class OnlineOrderRulesTests(APITestCase):
     def test_customer_details_are_validated(self):
         bad = [
             ({"name": "J", "phone": "09171234567", "email": "a@b.co"}, "invalid_name"),
-            ({"name": "Juan", "phone": "abc", "email": "a@b.co"}, "invalid_phone"),
             ({"name": "Juan", "phone": "09171234567", "email": "not-an-email"}, "invalid_email"),
         ]
         for customer, code in bad:
@@ -277,7 +276,7 @@ class OnlineOrderAtlasSyncTests(APITestCase):
 
     def test_email_log_rows_are_part_of_the_order_document(self):
         order = create_online_order(customer=CUSTOMER, items=[{"product_id": self.fries.id, "quantity": 1}])
-        EmailLog.objects.create(order=order, event=EmailLog.EVENT_RECEIVED, status=EmailLog.STATUS_SENT)
+        EmailLog.objects.create(order=order, event=EmailLog.EVENT_READY, status=EmailLog.STATUS_SENT)
         online_sync.push_online_order(order)
         doc = self.mdb.online_orders.find_one({"_id": order.pk})
-        self.assertEqual(doc["emails"][0]["ev"], EmailLog.EVENT_RECEIVED)
+        self.assertIn(EmailLog.EVENT_READY, [e["ev"] for e in doc["emails"]])

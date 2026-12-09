@@ -10,7 +10,7 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import Product, ProductVariant, Transaction, TransactionItem
+from .models import Product, ProductVariant, ReceiptSubmission, Transaction, TransactionItem
 from .mongo import assign_global_ids, push_product
 
 
@@ -277,6 +277,9 @@ class ReceiptSerializer(serializers.ModelSerializer):
     )
     subtotal_amount = serializers.SerializerMethodField()
     items = TransactionItemSerializer(many=True, read_only=True)
+    order_type = serializers.SerializerMethodField()
+    online_order_id = serializers.SerializerMethodField()
+    receipts = serializers.SerializerMethodField()
 
     class Meta:
         model = Transaction
@@ -291,6 +294,9 @@ class ReceiptSerializer(serializers.ModelSerializer):
             "status",
             "queue_status",
             "queue_status_label",
+            "order_type",
+            "online_order_id",
+            "receipts",
             "subtotal_amount",
             "total_amount",
             "amount_tendered",
@@ -322,6 +328,26 @@ class ReceiptSerializer(serializers.ModelSerializer):
             "email": "",
             "role": "Cashier",
         }
+
+    def get_order_type(self, obj):
+        # Online orders are linked to their sale; walk-in sales have no online order.
+        return "online" if hasattr(obj, "online_order") else "walk_in"
+
+    def get_online_order_id(self, obj):
+        return obj.online_order.id if hasattr(obj, "online_order") else None
+
+    def get_receipts(self, obj):
+        # Customer payment screenshots for online orders (empty for walk-in sales).
+        if not hasattr(obj, "online_order"):
+            return []
+        return [
+            {
+                "sequence": r.sequence,
+                "submitted_at": r.submitted_at,
+                "available": bool(r.image) and r.image_deleted_at is None,
+            }
+            for r in ReceiptSubmission.objects.filter(order=obj.online_order).order_by("sequence")
+        ]
 
     def get_subtotal_amount(self, obj):
         return f"{obj.total_amount:.2f}"

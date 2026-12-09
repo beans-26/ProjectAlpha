@@ -87,6 +87,11 @@ export default function OrderQueuePage() {
 
   const activeTotal = (counts.preparing || 0) + (counts.ready || 0);
 
+  // Walk-in orders go straight to Served. Online orders first get "ready for pick up", then "completed".
+  function nextQueueStatus(order) {
+    return order.order_type === "online" && order.queue_status === "preparing" ? "ready" : "served";
+  }
+
   if (selectedOrder) {
     const canServe =
       selectedOrder.queue_status === "preparing" ||
@@ -95,7 +100,7 @@ export default function OrderQueuePage() {
       <TransactionDetailsPage
         transaction={selectedOrder}
         onBack={() => setSelectedOrder(null)}
-        onServe={canServe ? () => handleStatusChange(selectedOrder, "served") : undefined}
+        onServe={canServe ? () => handleStatusChange(selectedOrder, nextQueueStatus(selectedOrder)) : undefined}
         serving={busyId === selectedOrder.id}
       />
     );
@@ -158,19 +163,27 @@ export default function OrderQueuePage() {
                         )
                         .join(", ")}
                     </span>
+                    <span className="qcard-meta">
+                      {formatTicketNumber(order.reference)} · {formatOrderTime(order.created_at)}
+                    </span>
                   </div>
                   <div className="qcard-side">
-                    <span
-                      className={`tag queue-status-chip ${
-                        order.queue_status === "preparing" ? "tag-warning" : "tag-active"
-                      }`}
-                    >
-                      {order.queue_status === "preparing"
-                        ? "Preparing"
-                        : order.queue_status === "ready"
-                          ? "Ready"
-                          : "Served"}
-                    </span>
+                    <div className="qcard-tags">
+                      <span className={`tag queue-type-chip ${order.order_type === "online" ? "is-online" : "is-walk-in"}`}>
+                        {order.order_type === "online" ? "Online" : "Walk-in"}
+                      </span>
+                      <span
+                        className={`tag queue-status-chip ${
+                          order.queue_status === "preparing" ? "tag-warning" : "tag-active"
+                        }`}
+                      >
+                        {order.queue_status === "preparing"
+                          ? "Preparing"
+                          : order.queue_status === "ready"
+                            ? "Ready"
+                            : "Served"}
+                      </span>
+                    </div>
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm queue-serve-btn"

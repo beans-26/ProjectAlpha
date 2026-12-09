@@ -107,6 +107,7 @@ def encode_online_order(order: OnlineOrder) -> dict:
         "why": order.rejection_reason,
         "by": order.verified_by_id,
         "vat": order.verified_at,
+        "closed": order.closed_at,
         "txn": order.transaction_id,
         "at": order.created_at,
         "items": items,
@@ -145,6 +146,7 @@ def push_shop_settings(settings_obj: ShopSettings) -> None:
         "addr": settings_obj.shop_address,
         "contact": settings_obj.contact_info,
         "hours": settings_obj.operating_hours,
+        "pickup": settings_obj.pickup_instructions,
         "open": bool(settings_obj.online_ordering_open),
         "updated_at": _now(),
     }
@@ -192,6 +194,7 @@ def _apply_online_order(doc) -> None:
             "rejection_reason": doc.get("why", ""),
             "verified_by_id": verified_by_id,
             "verified_at": _aware(doc.get("vat")),
+            "closed_at": _aware(doc.get("closed")),
             "transaction_id": transaction_id,
             "created_at": _aware(doc.get("at")) or _now(),
         },
@@ -260,6 +263,7 @@ def _apply_shop_settings(doc) -> None:
             "shop_address": doc.get("addr", ""),
             "contact_info": doc.get("contact", ""),
             "operating_hours": doc.get("hours", ""),
+            "pickup_instructions": doc.get("pickup", ""),
             "online_ordering_open": bool(doc.get("open", False)),
         },
     )
@@ -323,9 +327,21 @@ __all__ = [
     "COLL_ONLINE_ORDERS",
     "COLL_SHOP_SETTINGS",
     "encode_online_order",
+    "find_online_order_id_by_key",
     "full_load_online",
     "pull_online_changes",
     "push_online_order",
     "push_shop_settings",
     "reset_online_state",
 ]
+
+
+def find_online_order_id_by_key(key: str):
+    """Return the Atlas id of the online order created with this key, if any."""
+    if not is_sync_enabled() or not key:
+        return None
+    try:
+        doc = _db_or_raise()[COLL_ONLINE_ORDERS].find_one({"key": key}, projection={"_id": 1})
+    except _pymongo_errors() as exc:
+        raise MongoSyncError(f"Could not look up online order key: {exc}") from exc
+    return doc["_id"] if doc else None

@@ -31,3 +31,7 @@ Thumbs.db
 
 # Local-only Django secret (created automatically)
 .dev_secret_key
+
+# Customer payment screenshots and uploaded shop images (private, served by the app)
+backend/media/receipts/
+backend/media/shop/

@@ -420,3 +420,72 @@
     animation: none;
   }
 }
+
+
+/* Order queue: Online / Walk-in chip on each card */
+.queue-type-chip {
+  white-space: nowrap;
+}
+
+.queue-type-chip.is-online {
+  background: var(--fresh-soft, #e3f1e6);
+  color: var(--fresh, #1f6b3a);
+}
+
+.queue-type-chip.is-walk-in {
+  background: var(--surface-alt, #f1ebe0);
+  color: var(--text-muted, #5c4632);
+}
+
+/* Order queue card layout (from the design mockup): chips on one row, the button below */
+.qcard-side {
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.qcard-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.qcard-meta {
+  font-size: 0.78rem;
+  color: var(--text-muted, #8a7a66);
+}
+
+.queue-type-chip {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 3px 9px;
+  border: 0;
+}
+
+.queue-type-chip.is-online {
+  background: #2f5f8f;
+  color: #fff;
+}
+
+.queue-type-chip.is-walk-in {
+  background: #1f6b3a;
+  color: #fff;
+}
+
+/* Same colours with the light-theme specificity, so the shared .tag rules don't override them */
+:root[data-theme="light"] .queue-type-chip.is-online {
+  background: #2f5f8f;
+  color: #fff;
+}
+
+:root[data-theme="light"] .queue-type-chip.is-walk-in {
+  background: #1f6b3a;
+  color: #fff;
+}
+
+/* Confirm dialog backdrop: a see-through dark overlay, not an opaque white page */
+:root[data-theme="light"] .serve-confirm-backdrop {
+  background: rgba(42, 29, 18, 0.45);
+}

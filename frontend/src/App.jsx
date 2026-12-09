@@ -5,10 +5,17 @@ import { ProductsView, TransactionsView } from "./components/CatalogViews.jsx";
 import DashboardPage from "./components/DashboardPage.jsx";
 import LoginForm from "./components/LoginForm.jsx";
 import MainLayout from "./components/MainLayout.jsx";
+import OnlineFlow from "./online/OnlineFlow.jsx";
 import OrderQueuePage from "./components/OrderQueuePage.jsx";
+import OnlineOrdersPage from "./components/OnlineOrdersPage.jsx";
 import POSPage from "./components/POSPage.jsx";
 import SalesReportsPage from "./components/SalesReportsPage.jsx";
 import SettingsPage from "./components/SettingsPage.jsx";
+
+/** Customer pages: no login needed, so they never redirect to the staff login. */
+function isPublicPath(path) {
+  return path === "/order" || path.startsWith("/order/") || path.startsWith("/track/");
+}
 
 function getRoleTarget(user) {
   if (!user) return "/login";
@@ -17,6 +24,7 @@ function getRoleTarget(user) {
 
 function normalizePath(pathname) {
   const clean = (pathname || "").replace(/^#/, "");
+  if (isPublicPath(clean)) return clean;
   if (clean.startsWith("/admin")) {
     return clean === "/admin" || clean === "/admin/" ? "/admin/dashboard" : clean;
   }
@@ -108,7 +116,7 @@ export default function App() {
       } catch {
         if (!active) return;
         setUser(null);
-        navigate("/login", true);
+        if (!isPublicPath(getCurrentRoute())) navigate("/login", true);
       } finally {
         if (active) setBootstrapping(false);
       }
@@ -123,7 +131,7 @@ export default function App() {
   useEffect(() => {
     if (bootstrapping) return;
 
-    if (!user && path !== "/login") {
+    if (!user && path !== "/login" && !isPublicPath(path)) {
       navigate("/login", true);
       return;
     }
@@ -136,6 +144,10 @@ export default function App() {
       }
     }
   }, [bootstrapping, user, path, navigate]);
+
+  if (isPublicPath(path)) {
+    return <OnlineFlow path={path} navigate={navigate} />;
+  }
 
   if (bootstrapping) {
     return (
@@ -216,6 +228,8 @@ export default function App() {
         />
       ) : activeSection === "queue" ? (
         <OrderQueuePage />
+      ) : activeSection === "online" ? (
+        <OnlineOrdersPage />
       ) : activeSection === "transactions" ? (
         <TransactionsView />
       ) : activeSection === "products" && user.role === "admin" ? (

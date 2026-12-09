@@ -1,0 +1,26 @@
+{{ heading }}
+
+Hi {{ customer_name }},
+
+{{ intro }}
+{% if show_summary %}
+Order number: {{ order_number }}
+Payment status: {{ payment_status }}
+
+Order summary:
+{% for item in items %}- {{ item.quantity }} x {{ item.name }}{% if item.variant %} ({{ item.variant }}){% endif %}  ₱{{ item.line_total }}
+{% endfor %}
+Total: ₱{{ total }}
+{% endif %}{% if show_rejection %}
+Order number: {{ order_number }}
+Reason: {{ rejection_reason }}
+{% endif %}{% if show_pickup %}
+Order number: {{ order_number }}
+Shop: {{ shop_name }}
+Address: {{ shop_address }}
+Hours: {{ shop_hours }}
+Pickup instructions: {{ pickup_instructions }}
+{% endif %}
+Track your order: {{ track_url }}
+
+{{ shop_name }}

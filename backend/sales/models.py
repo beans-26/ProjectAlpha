@@ -163,6 +163,7 @@ class ShopSettings(models.Model):
     shop_address = models.TextField(blank=True, default="")
     contact_info = models.CharField(max_length=200, blank=True, default="")
     operating_hours = models.CharField(max_length=200, blank=True, default="")
+    pickup_instructions = models.TextField(blank=True, default="")
     # Off by default so nothing goes live until the admin turns it on.
     online_ordering_open = models.BooleanField(default=False)
 
@@ -230,6 +231,8 @@ class OnlineOrder(models.Model):
         related_name="verified_online_orders",
     )
     verified_at = models.DateTimeField(null=True, blank=True)
+    # When the order was completed. Receipt screenshots are deleted 30 days after this.
+    closed_at = models.DateTimeField(null=True, blank=True, db_index=True)
     # Set when the payment is verified: the matching POS record used by Sales Analytics.
     transaction = models.OneToOneField(
         Transaction,
