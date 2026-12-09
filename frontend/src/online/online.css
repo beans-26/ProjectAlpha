@@ -162,6 +162,7 @@
 .online-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .online-btn:not(:disabled):active { background: var(--ketchup-pressed); }
 .online-btn--ghost { background: var(--surface); color: var(--ink); border-color: var(--control-border); }
+.online-btn--ghost:not(:disabled):active { background: color-mix(in srgb, var(--ink) 8%, var(--surface)); color: var(--ink); }
 .online-btn--wide { width: 100%; }
 
 .online-actions {
@@ -172,8 +173,14 @@
 }
 
 /* Menu */
-.online-group { display: grid; gap: 10px; margin-top: 8px; }
-.online-group-title { margin: 0; font: 700 1.1rem var(--font-display); }
+.online-group { display: grid; gap: 12px; margin-top: 24px; }
+.online-group:first-child { margin-top: 8px; }
+.online-group-title {
+  margin: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  font: 700 1.1rem var(--font-display);
+}
 .online-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
 
 .online-product {
@@ -1044,4 +1051,369 @@ button.online-file-name {
 
 .online-body:has(.oc-sticky) {
   padding-bottom: 150px;
+}
+
+/* Tracking page: gentle entrance and a pulse on the current step. */
+@keyframes oc-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes oc-pop {
+  0% { transform: scale(0.6); }
+  70% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+@keyframes oc-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(192, 38, 26, 0.45); }
+  70% { box-shadow: 0 0 0 10px rgba(192, 38, 26, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(192, 38, 26, 0); }
+}
+.oc-status { animation: oc-rise 0.45s ease-out backwards; }
+.oc-timeline li { animation: oc-rise 0.4s ease-out backwards; }
+.oc-timeline li:nth-child(2) { animation-delay: 0.08s; }
+.oc-timeline li:nth-child(3) { animation-delay: 0.16s; }
+.oc-timeline li:nth-child(4) { animation-delay: 0.24s; }
+.oc-timeline .is-done .oc-dot { animation: oc-pop 0.35s ease-out backwards; }
+.oc-timeline .is-current .oc-dot { animation: oc-pulse 1.8s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .oc-status,
+  .oc-timeline li,
+  .oc-timeline .is-done .oc-dot,
+  .oc-timeline .is-current .oc-dot { animation: none; }
+}
+
+/* The final step is the end of the process: text only, no circle. */
+.oc-timeline li:last-child .oc-dot {
+  visibility: hidden;
+}
+
+/* Tracking page: final step keeps its empty circle; done steps use the green. */
+.oc-timeline li:last-child .oc-dot {
+  visibility: visible;
+}
+.oc-timeline .is-done strong {
+  color: var(--fresh);
+}
+.oc-receipt {
+  display: grid;
+  gap: 12px;
+}
+.oc-receipt-title {
+  margin: 0;
+  text-align: center;
+  font-size: 1.15rem;
+}
+.oc-receipt-meta {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.oc-receipt-meta div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.oc-receipt-meta dt {
+  color: var(--text-muted);
+}
+.oc-receipt-meta dd {
+  margin: 0;
+  font-weight: 600;
+}
+.oc-receipt-date {
+  margin: 0;
+  text-align: center;
+  font-size: 0.85rem;
+}
+
+/* Empty cart: the bar stays visible but cannot be opened. */
+.online-view-cart:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+/* Adding to the cart: the bar's count and total bump, so the customer sees the item landed. */
+@keyframes oc-bump {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.35); }
+  100% { transform: scale(1); }
+}
+.online-view-bump {
+  display: inline-block;
+  animation: oc-bump 0.36s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .online-view-bump { animation: none; }
+}
+
+/* Customer menu spacing: roomier cards and headings than the shared POS grid. */
+.online-menu-layout .pos-product-grid,
+:root[data-theme="light"] .online-menu-layout .pos-product-grid {
+  gap: 16px;
+}
+.online-group {
+  gap: 16px;
+}
+
+/* Checkout progress: a step's bar fills in as the customer reaches it, and the current label fades in. */
+@keyframes oc-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes oc-label-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+.oc-steps .oc-step-bar {
+  transform-origin: left center;
+}
+.oc-steps .is-done .oc-step-bar,
+.oc-steps .is-current .oc-step-bar {
+  animation: oc-fill 0.45s ease-out backwards;
+}
+.oc-steps .is-current .oc-step-label {
+  animation: oc-label-in 0.35s ease-out 0.15s backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .oc-steps .is-done .oc-step-bar,
+  .oc-steps .is-current .oc-step-bar,
+  .oc-steps .is-current .oc-step-label { animation: none; }
+}
+
+/* The current step's bar keeps moving: a light highlight sweeps across it. */
+@keyframes oc-sweep {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+.oc-steps .is-current .oc-step-bar {
+  background-image: linear-gradient(90deg, var(--ketchup) 0%, var(--ketchup) 40%, rgba(255, 255, 255, 0.7) 50%, var(--ketchup) 60%, var(--ketchup) 100%);
+  background-size: 250% 100%;
+  background-repeat: no-repeat;
+  animation: oc-fill 0.45s ease-out backwards, oc-sweep 1.6s linear 0.45s infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .oc-steps .is-current .oc-step-bar { animation: none; background-image: none; }
+}
+
+/* Variant shown as a small sub-title under the product name. */
+.oc-variant {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.cart-item-variant {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+/* Cart: one entry per product, with each chosen variant listed underneath. */
+.oc-lines > li + li {
+  border-top: 1px solid var(--line);
+}
+.oc-group {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+}
+.oc-group-head {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-areas: "thumb info";
+  gap: 14px;
+  align-items: center;
+}
+.oc-sublines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.oc-subline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: center;
+  padding-left: 78px;
+}
+.oc-subline > * {
+  grid-area: auto;
+}
+.cart-item.cart-group {
+  display: grid;
+  gap: 8px;
+}
+.cart-group-name {
+  font-size: 1rem;
+}
+.cart-subitem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* Tighter cart spacing: fewer gaps between a product, its variants and their controls. */
+.oc-group {
+  gap: 4px;
+  padding: 12px 16px;
+}
+.oc-group-head {
+  gap: 12px;
+}
+.oc-sublines {
+  gap: 0;
+}
+.oc-subline {
+  gap: 8px;
+  padding: 8px 0 8px 76px;
+  border-top: 1px dashed var(--line);
+}
+.oc-subline:first-child {
+  border-top: 0;
+}
+.oc-subline .oc-line-info {
+  gap: 0;
+}
+.oc-lines > li + li {
+  border-top: 1px solid var(--line);
+}
+
+/* Cart line: the quantity buttons sit on the same row as the item name, with the price underneath. */
+.oc-line {
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  grid-template-areas: "thumb info qty" "thumb price .";
+  row-gap: 2px;
+}
+.oc-line > .oc-line-price {
+  justify-self: start;
+  font-size: 0.95rem;
+}
+.oc-line > .oc-qty {
+  align-self: center;
+}
+
+/* Compact cart: smaller photos and tighter padding inside the card. */
+.oc-lines .oc-thumb {
+  width: 48px;
+  height: 48px;
+}
+.oc-line {
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  padding: 8px 12px;
+}
+.oc-group {
+  gap: 2px;
+  padding: 8px 12px;
+}
+.oc-group-head {
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 10px;
+}
+.oc-subline {
+  gap: 6px;
+  padding: 4px 0 4px 58px;
+}
+.oc-lines .oc-name {
+  font-size: 0.95rem;
+}
+.oc-lines .oc-qty button {
+  width: 32px;
+  height: 30px;
+}
+.oc-lines .oc-qty span {
+  min-width: 20px;
+}
+
+/* Grouped product: photo on the left; name with its variant rows directly underneath on the right. */
+.oc-group {
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.oc-group > .oc-thumb {
+  grid-area: auto;
+}
+.oc-group-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.oc-group .oc-subline {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 4px 0;
+  border-top: 0;
+}
+.oc-group .oc-subline .oc-line-info {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.oc-group .oc-subline .oc-line-price {
+  font-size: 0.9rem;
+}
+
+/* Cart card: a little roomier than the compact version. */
+.oc-lines .oc-thumb {
+  width: 56px;
+  height: 56px;
+}
+.oc-line {
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  padding: 12px 14px;
+}
+.oc-group {
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 14px;
+}
+.oc-group-body {
+  gap: 4px;
+}
+.oc-group .oc-subline {
+  padding: 6px 0;
+}
+.oc-lines .oc-name {
+  font-size: 1rem;
+}
+.oc-lines .oc-qty button {
+  width: 36px;
+  height: 34px;
+}
+
+/* Keep an amount on one line, and put the second sentence on its own line. */
+.oc-nowrap {
+  white-space: nowrap;
+}
+.oc-lead-sub {
+  display: block;
+}
+
+/* Receipt status: green once the payment is confirmed. */
+.oc-paid-chip {
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  background: var(--surface-alt);
+  color: var(--text-muted);
+}
+.oc-paid-chip.is-paid {
+  background: color-mix(in srgb, var(--fresh) 18%, transparent);
+  color: var(--fresh);
+}
+
+/* Shop name and logo sit in the middle of the header. */
+.online-brand {
+  justify-content: center;
+}
+
+/* Category headings (Food, Beverages) are centred. */
+.online-group-title {
+  text-align: center;
 }

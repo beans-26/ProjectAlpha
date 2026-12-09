@@ -1,18 +1,60 @@
 import { useEffect, useState } from "react";
+import jsQR from "jsqr";
 import { ApiError, fetchShopSettings, saveShopSettings } from "../api/auth.js";
 
 const QR_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const QR_MAX_BYTES = 3 * 1024 * 1024;
 
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve(img);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("unreadable"));
+    };
+    img.src = url;
+  });
+}
+
+/** Finds the QR code in the uploaded picture and returns a PNG cropped to it (with a margin), or null if none is found. */
+async function cropToQr(file) {
+  const img = await loadImage(file);
+  const canvas = document.createElement("canvas");
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const code = jsQR(data, width, height);
+  if (!code) return null;
+
+  const corners = [code.location.topLeftCorner, code.location.topRightCorner, code.location.bottomLeftCorner, code.location.bottomRightCorner];
+  const xs = corners.map((c) => c.x);
+  const ys = corners.map((c) => c.y);
+  const minX = Math.min(...xs);
+  const minY = Math.min(...ys);
+  const size = Math.max(Math.max(...xs) - minX, Math.max(...ys) - minY);
+  const pad = Math.round(size * 0.08);
+  const left = Math.max(0, Math.floor(minX - pad));
+  const top = Math.max(0, Math.floor(minY - pad));
+  const right = Math.min(width, Math.ceil(minX + size + pad));
+  const bottom = Math.min(height, Math.ceil(minY + size + pad));
+
+  const out = document.createElement("canvas");
+  out.width = right - left;
+  out.height = bottom - top;
+  out.getContext("2d").drawImage(canvas, left, top, out.width, out.height, 0, 0, out.width, out.height);
+  const blob = await new Promise((resolve) => out.toBlob(resolve, "image/png"));
+  return blob ? new File([blob], "payment-qr.png", { type: "image/png" }) : null;
+}
+
 const TEXT_FIELDS = [
-  { name: "shop_name", label: "Shop name" },
-  { name: "shop_email", label: "Shop email", type: "email" },
-  { name: "shop_address", label: "Pickup address", multiline: true },
-  { name: "contact_info", label: "Contact details (for customers)" },
-  { name: "operating_hours", label: "Operating hours", placeholder: "e.g. 10:00 AM to 9:00 PM, daily" },
-  { name: "pickup_instructions", label: "Pickup instructions", multiline: true },
   { name: "payment_account_name", label: "GCash account name", placeholder: "As shown in the QR" },
-  { name: "payment_instructions", label: "Payment instructions", multiline: true },
 ];
 
 /** Admin form for the customer ordering page: QR image, payment details, shop info and the on/off switch. */
@@ -23,6 +65,7 @@ export default function OnlineOrderingSettings() {
   const [previewUrl, setPreviewUrl] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [croppingQr, setCroppingQr] = useState(false);
   const [notice, setNotice] = useState({ type: "", text: "" });
   const [errors, setErrors] = useState({});
 
@@ -60,7 +103,7 @@ export default function OnlineOrderingSettings() {
     if (errors[name]) setErrors({ ...errors, [name]: "" });
   }
 
-  function chooseQr(event) {
+  async function chooseQr(event) {
     const picked = event.target.files?.[0];
     event.target.value = "";
     if (!picked) return;
@@ -73,7 +116,22 @@ export default function OnlineOrderingSettings() {
       return;
     }
     setErrors({ ...errors, payment_qr_file: "" });
-    setQrFile(picked);
+    setCroppingQr(true);
+    try {
+      const cropped = await cropToQr(picked);
+      if (!cropped) {
+        setErrors((current) => ({
+          ...current,
+          payment_qr_file: "No QR code found in this picture. Try a clearer screenshot of the GCash QR.",
+        }));
+        return;
+      }
+      setQrFile(cropped);
+    } catch {
+      setErrors((current) => ({ ...current, payment_qr_file: "Couldn't read this image. Try another file." }));
+    } finally {
+      setCroppingQr(false);
+    }
   }
 
   async function handleSave(event) {
@@ -122,7 +180,7 @@ export default function OnlineOrderingSettings() {
       <div className="panel-header">
         <div>
           <h2>Online Ordering</h2>
-          <p className="muted">What customers see on the ordering page</p>
+          <p className="muted">The payment details customers see</p>
         </div>
       </div>
 
@@ -158,7 +216,9 @@ export default function OnlineOrderingSettings() {
           ) : (
             <p className="muted">No QR code uploaded yet.</p>
           )}
-          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseQr} />
+          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseQr} disabled={croppingQr || saving} />
+          {croppingQr ? <p className="muted">Finding the QR code...</p> : null}
+          {qrFile ? <p className="muted">The QR code will be cropped to the code itself. Save to apply.</p> : null}
           {errors.payment_qr_file ? <p className="field-error">{errors.payment_qr_file}</p> : null}
         </div>
 

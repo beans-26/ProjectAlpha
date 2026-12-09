@@ -1,29 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import logoImg from "../assets/logo.jpg";
 import { fetchOnlineStaffCounts, fetchOrderQueue, logoutUser } from "../api/auth.js";
+import { playSound } from "../utils/sounds.js";
 
 const ONLINE_POLL_MS = 20000;
-
-/** Two short beeps so a cashier hears a new online order from another room. */
-function playNewOrderSound() {
-  try {
-    const AudioCtor = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtor) return;
-    const ctx = new AudioCtor();
-    [0, 0.25].forEach((offset) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.frequency.value = 880;
-      gain.gain.value = 0.15;
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(ctx.currentTime + offset);
-      osc.stop(ctx.currentTime + offset + 0.15);
-    });
-    setTimeout(() => ctx.close(), 1000);
-  } catch {
-    // Browsers may block sound until the cashier taps the page once.
-  }
-}
 
 function getInitials(user) {
   const full = `${user?.first_name || ""} ${user?.last_name || ""}`.trim();
@@ -156,7 +136,7 @@ export default function MainLayout({
         if (cancelled) return;
         const pending = counts?.pending || 0;
         setOnlineBadgeCount(pending);
-        if (lastPending !== null && pending > lastPending) playNewOrderSound();
+        if (lastPending !== null && pending > lastPending) playSound();
         lastPending = pending;
       } catch {
         // Ignore transient errors; the badge simply keeps its last value.

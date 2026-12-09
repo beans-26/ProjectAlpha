@@ -31,6 +31,8 @@ from .online_sync import pull_online_changes, push_online_order
 
 REFERENCE_RE = re.compile(r"^[A-Za-z0-9-]{4,40}$")
 REASON_MAX = 300
+# Shown to the customer when the cashier rejects a payment without writing a reason.
+DEFAULT_REJECTION_REASON = "We couldn't find your payment. Please send a clearer screenshot of your successful payment."
 
 
 class StaffActionError(Exception):
@@ -71,8 +73,13 @@ def _new_transaction_reference() -> str:
 
 
 def verify_order(order_id: int, reference, user):
-    """Mark the payment verified. Returns (order, changed). Idempotent."""
-    reference = clean_reference(reference)
+    """Mark the payment verified. Returns (order, changed). Idempotent.
+
+    The GCash reference number is optional. When one is given it is checked for
+    format and for reuse on another verified order.
+    """
+    reference = str(reference or "").strip()
+    reference = clean_reference(reference) if reference else ""
     _refresh_from_atlas()
 
     with db_transaction.atomic():
@@ -88,7 +95,7 @@ def verify_order(order_id: int, reference, user):
                 409,
             )
 
-        clash = (
+        clash = bool(reference) and (
             OnlineOrder.objects.filter(reference_number=reference, payment_status=OnlineOrder.PAYMENT_VERIFIED)
             .exclude(pk=order.pk)
             .exists()
@@ -152,10 +159,11 @@ def verify_order(order_id: int, reference, user):
 
 
 def reject_order(order_id: int, reason, user):
-    """Reject a pending payment with a reason shown to the customer. Returns (order, changed)."""
-    reason = " ".join(str(reason or "").split())[:REASON_MAX]
-    if not reason:
-        raise StaffActionError("Write a short reason the customer can understand.", "reason_required")
+    """Reject a pending payment. The reason is optional; a standard one is shown if none is given.
+
+    Returns (order, changed).
+    """
+    reason = " ".join(str(reason or "").split())[:REASON_MAX] or DEFAULT_REJECTION_REASON
     _refresh_from_atlas()
 
     with db_transaction.atomic():

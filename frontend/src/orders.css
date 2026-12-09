@@ -489,3 +489,14 @@
 :root[data-theme="light"] .serve-confirm-backdrop {
   background: rgba(42, 29, 18, 0.45);
 }
+
+/* Tab bars (Settings): one equal column per tab, so three tabs sit on one row. */
+.segmented-control[role="tablist"] {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.segmented-control[role="tablist"] .seg-btn {
+  padding: 8px 6px;
+  white-space: nowrap;
+}

@@ -502,24 +502,24 @@ export default function ProductFormModal({
           <form onSubmit={handleSubmit} className="compact-product-form" noValidate>
             {error && <div className="alert alert-error">{error}</div>}
 
-            <div className="compact-two-col">
-              <div className="field">
-                <label htmlFor="product-name" className="field-label">
-                  Product Name
-                </label>
-                <input
-                  id="product-name"
-                  type="text"
-                  className={`input ${fieldErrors.name ? "has-error" : ""}`}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Chicken Poppers"
-                  disabled={saving}
-                  required
-                />
-                {fieldErrors.name && <p className="field-error">{fieldErrors.name}</p>}
-              </div>
+            <div className="field">
+              <label htmlFor="product-name" className="field-label">
+                Product Name
+              </label>
+              <input
+                id="product-name"
+                type="text"
+                className={`input ${fieldErrors.name ? "has-error" : ""}`}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Chicken Poppers"
+                disabled={saving}
+                required
+              />
+              {fieldErrors.name && <p className="field-error">{fieldErrors.name}</p>}
+            </div>
 
+            <div className="compact-two-col">
               <div className="field">
                 <label htmlFor="product-category" className="field-label">
                   Category
@@ -542,71 +542,8 @@ export default function ProductFormModal({
                   <p className="field-error">{fieldErrors.category}</p>
                 )}
               </div>
-            </div>
 
-            {category === "__custom__" && (
-              <div className="field">
-                <input
-                  type="text"
-                  className="input"
-                  value={customCategory}
-                  onChange={(e) => setCustomCategory(e.target.value)}
-                  placeholder="Enter custom category name"
-                  disabled={saving}
-                />
-              </div>
-            )}
-
-            {isEditing ? (
-              <div className="compact-two-col">
-                {variants.length === 0 ? (
-                  <div className="field">
-                    <label htmlFor="product-price" className="field-label">
-                      Price (₱)
-                    </label>
-                    <input
-                      id="product-price"
-                      type="number"
-                      step="any"
-                      min="0"
-                      className={`input ${fieldErrors.price ? "has-error" : ""}`}
-                      value={price}
-                      onChange={(e) => setPrice(e.target.value)}
-                      onWheel={(e) => e.currentTarget.blur()}
-                      placeholder="0.00"
-                      disabled={saving}
-                      required
-                    />
-                    {fieldErrors.price && (
-                      <p className="field-error">{fieldErrors.price}</p>
-                    )}
-                  </div>
-                ) : (
-                  <div className="field">
-                    <span className="field-label">Price</span>
-                    <span className="muted" style={{ fontSize: "0.82rem", paddingTop: "8px" }}>
-                      Set via variants below
-                    </span>
-                  </div>
-                )}
-
-                <div className="field">
-                  <span className="field-label">Status</span>
-                  <button
-                    type="button"
-                    className={`status-toggle-pill ${
-                      isAvailable ? "is-available" : "is-unavailable"
-                    }`}
-                    onClick={() => setIsAvailable((prev) => !prev)}
-                    disabled={saving}
-                    style={{ width: "fit-content" }}
-                  >
-                    {isAvailable ? "Available" : "Unavailable"}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              variants.length === 0 && (
+              {variants.length === 0 ? (
                 <div className="field">
                   <label htmlFor="product-price" className="field-label">
                     Price (₱)
@@ -628,7 +565,44 @@ export default function ProductFormModal({
                     <p className="field-error">{fieldErrors.price}</p>
                   )}
                 </div>
-              )
+              ) : isEditing ? (
+                <div className="field">
+                  <span className="field-label">Price</span>
+                  <span className="muted" style={{ fontSize: "0.82rem", paddingTop: "8px" }}>
+                    Set via variants below
+                  </span>
+                </div>
+              ) : null}
+            </div>
+
+            {category === "__custom__" && (
+              <div className="field">
+                <input
+                  type="text"
+                  className="input"
+                  value={customCategory}
+                  onChange={(e) => setCustomCategory(e.target.value)}
+                  placeholder="Enter custom category name"
+                  disabled={saving}
+                />
+              </div>
+            )}
+
+            {isEditing && (
+              <div className="field">
+                <span className="field-label">Status</span>
+                <button
+                  type="button"
+                  className={`status-toggle-pill ${
+                    isAvailable ? "is-available" : "is-unavailable"
+                  }`}
+                  onClick={() => setIsAvailable((prev) => !prev)}
+                  disabled={saving}
+                  style={{ width: "fit-content" }}
+                >
+                  {isAvailable ? "Available" : "Unavailable"}
+                </button>
+              </div>
             )}
 
             <div className="field">

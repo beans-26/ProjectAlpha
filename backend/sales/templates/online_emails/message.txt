@@ -21,6 +21,6 @@ Address: {{ shop_address }}
 Hours: {{ shop_hours }}
 Pickup instructions: {{ pickup_instructions }}
 {% endif %}
-Track your order: {{ track_url }}
-
+{% if show_track %}Track your order: {{ track_url }}
+{% endif %}
 {{ shop_name }}

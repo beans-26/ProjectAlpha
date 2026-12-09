@@ -169,7 +169,6 @@ export default function UserManagementPanel({ user }) {
   }
 
   const cashierUsers = users.filter((item) => !item.is_superuser && !item.is_staff);
-  const activeCashiers = cashierUsers.filter((item) => item.is_active).length;
 
   return (
     <div className="dashboard-page">
@@ -189,17 +188,6 @@ export default function UserManagementPanel({ user }) {
             >
               {showCreate ? "Close form" : "+ New cashier"}
             </button>
-          </div>
-        </div>
-
-        <div className="stats-grid">
-          <div className="stat-card">
-            <span className="stat-label">Total Cashiers</span>
-            <strong className="stat-value">{cashierUsers.length}</strong>
-          </div>
-          <div className="stat-card">
-            <span className="stat-label">Active Cashiers</span>
-            <strong className="stat-value stat-value-success">{activeCashiers}</strong>
           </div>
         </div>
 

@@ -103,9 +103,12 @@ class VerifyTests(StaffOrderTests):
 
 
 class RejectTests(StaffOrderTests):
-    def test_reject_needs_a_reason(self):
-        response = self._post("reject", {"reason": "   "})
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+    def test_reject_without_a_reason_uses_the_standard_message(self):
+        response = self._post("reject", {})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.payment_status, OnlineOrder.PAYMENT_REJECTED)
+        self.assertIn("send a clearer screenshot", self.order.rejection_reason)
 
     def test_reject_sets_the_reason_and_emails_once(self):
         self._post("reject", {"reason": "Screenshot is blurry"})
@@ -226,3 +229,20 @@ class TransactionReceiptTests(StaffOrderTests):
         response = self.client.get(reverse("sales-transaction-detail", args=[txn.pk]))
         self.assertEqual(response.data["receipts"], [])
         self.assertIsNone(response.data["online_order_id"])
+
+
+class VerifyWithoutReferenceTests(StaffOrderTests):
+    def test_an_order_can_be_verified_without_a_reference_number(self):
+        response = self._post("verify", {})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.payment_status, OnlineOrder.PAYMENT_VERIFIED)
+        self.assertEqual(self.order.reference_number, "")
+        self.assertIsNotNone(self.order.transaction)
+
+    def test_two_orders_without_references_do_not_clash(self):
+        second = create_online_order(
+            customer=CUSTOMER, items=[{"product_id": self.fries.id, "quantity": 1}], receipt=_upload()
+        )
+        self.assertEqual(self._post("verify", {}).status_code, status.HTTP_200_OK)
+        self.assertEqual(self._post("verify", {}, pk=second.pk).status_code, status.HTTP_200_OK)

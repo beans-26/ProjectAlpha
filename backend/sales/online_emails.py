@@ -70,6 +70,7 @@ def _context(order: OnlineOrder, event: str) -> dict:
         "heading": SUBJECTS[event],
         "button_label": BUTTON_LABELS.get(event, DEFAULT_BUTTON),
         "track_url": tracking_url(order),
+        "show_track": event != EmailLog.EVENT_COMPLETED,
         "show_pickup": event == EmailLog.EVENT_READY,
         "show_summary": event in (EmailLog.EVENT_RECEIVED, EmailLog.EVENT_CONFIRMED),
         "show_rejection": event == EmailLog.EVENT_REJECTED,

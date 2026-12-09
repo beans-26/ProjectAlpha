@@ -134,6 +134,7 @@ def _track_payload(order: OnlineOrder) -> dict:
     return {
         "order_number": order.order_number,
         "created_at": order.created_at.isoformat(),
+        "customer_name": order.customer_name,
         "total_amount": _money(order.total_amount),
         "items": [
             {

@@ -5,7 +5,7 @@ import PasswordInput from "./PasswordInput.jsx";
 import OnlineOrderingSettings from "./OnlineOrderingSettings.jsx";
 
 export default function SettingsPage({ user, forcePasswordChange = false, onPasswordChanged }) {
-  const [activeTab, setActiveTab] = useState(forcePasswordChange ? "security" : "users");
+  const [activeTab, setActiveTab] = useState(forcePasswordChange ? "security" : "online");
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -13,11 +13,6 @@ export default function SettingsPage({ user, forcePasswordChange = false, onPass
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState({ type: "", text: "" });
   const [fieldErrors, setFieldErrors] = useState({});
-
-  const displayName =
-    `${user?.first_name || ""} ${user?.last_name || ""}`.trim() ||
-    user?.username ||
-    "Administrator";
 
   async function handlePasswordSubmit(event) {
     event.preventDefault();
@@ -78,6 +73,15 @@ export default function SettingsPage({ user, forcePasswordChange = false, onPass
         <button
           type="button"
           role="tab"
+          aria-selected={activeTab === "online"}
+          className={`seg-btn ${activeTab === "online" ? "is-active" : ""}`}
+          onClick={() => setActiveTab("online")}
+        >
+          Online Ordering
+        </button>
+        <button
+          type="button"
+          role="tab"
           aria-selected={activeTab === "users"}
           className={`seg-btn ${activeTab === "users" ? "is-active" : ""}`}
           onClick={() => setActiveTab("users")}
@@ -93,15 +97,6 @@ export default function SettingsPage({ user, forcePasswordChange = false, onPass
         >
           Admin Settings
         </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "online"}
-          className={`seg-btn ${activeTab === "online" ? "is-active" : ""}`}
-          onClick={() => setActiveTab("online")}
-        >
-          Online Ordering
-        </button>
       </div>
       )}
 
@@ -111,15 +106,6 @@ export default function SettingsPage({ user, forcePasswordChange = false, onPass
         <OnlineOrderingSettings />
       ) : (
         <section className="panel" aria-label="Admin security settings">
-          <div className="panel-header">
-            <div>
-              <h2>Admin Settings</h2>
-              <p className="muted">
-                Signed in as <strong>{displayName}</strong> (@{user?.username})
-              </p>
-            </div>
-          </div>
-
           <div className="create-panel">
             <h3>Change Password</h3>
             <p className="muted" style={{ marginTop: 4, marginBottom: 16 }}>

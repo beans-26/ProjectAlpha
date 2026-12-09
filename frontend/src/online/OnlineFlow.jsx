@@ -10,7 +10,7 @@ const RECEIPT_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const RECEIPT_MAX_BYTES = 5 * 1024 * 1024;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const PROGRESS_LABELS = ["Order submitted", "Checking payment", "Preparing your order", "Ready for pickup", "Completed"];
+const PROGRESS_LABELS = ["Order submitted", "Checking payment", "Preparing your order", "Your order is ready for pickup"];
 
 /** Capital letter at the start of each word, as the customer types. */
 function capitalizeWords(value) {
@@ -20,6 +20,24 @@ function capitalizeWords(value) {
 function newId() {
   if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID().replace(/-/g, "");
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+}
+
+/** Cart lines grouped by product and sorted by name, so related items (e.g. "Burgers" and "Plain burger") sit together. */
+function groupCart(cart) {
+  const groups = [];
+  const byProduct = new Map();
+  for (const line of cart) {
+    let group = byProduct.get(line.productId);
+    if (!group) {
+      group = { productId: line.productId, lines: [] };
+      byProduct.set(line.productId, group);
+      groups.push(group);
+    }
+    group.lines.push(line);
+  }
+  return groups.sort((a, b) =>
+    a.lines[0].productName.localeCompare(b.lines[0].productName, undefined, { sensitivity: "base" }),
+  );
 }
 
 function loadSaved() {
@@ -63,7 +81,12 @@ function OrderFlow({ navigate }) {
   const [menu, setMenu] = useState(null);
   const [menuError, setMenuError] = useState("");
   const [step, setStep] = useState(saved?.step || "menu");
-  const [cart, setCart] = useState(Array.isArray(saved?.cart) ? saved.cart : []);
+  // Drop saved lines with no valid quantity, so an empty cart never looks like it has items.
+  const [cart, setCart] = useState(() =>
+    Array.isArray(saved?.cart)
+      ? saved.cart.filter((line) => line && Number(line.quantity) > 0)
+      : [],
+  );
   const [customer, setCustomer] = useState({ ...EMPTY_CUSTOMER, ...(saved?.customer || {}) });
   // The key is kept with the saved state, so a retry after a dropped connection
   // cannot create a second order.
@@ -74,6 +97,12 @@ function OrderFlow({ navigate }) {
   useEffect(() => {
     saveState({ step, cart, customer, attemptKey, qrSaved });
   }, [step, cart, customer, attemptKey, qrSaved]);
+
+  // An empty cart means the menu. Without this, a saved "cart" step stays hidden behind the menu
+  // and jumps into view the moment the first item is added.
+  useEffect(() => {
+    if (cart.length === 0 && step !== "menu") setStep("menu");
+  }, [cart.length, step]);
 
   async function loadMenu() {
     setMenuError("");
@@ -297,27 +326,9 @@ function MenuStep({ menu, cart, total, itemCount, onAdd, onChange, onClear, onVi
     onAdd(product, variants.length === 1 ? variants[0] : null);
   }
 
-  function jumpTo(index) {
-    document.getElementById(`online-cat-${index}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-
   return (
     <div className="pos-layout online-menu-layout">
       <section className="panel pos-catalog-panel" aria-label="Menu">
-        <div className="panel-header pos-catalog-header">
-          <h2>Menu</h2>
-        </div>
-
-        {groups.length > 1 ? (
-          <nav className="online-tabs" aria-label="Menu categories">
-            {groups.map(([category], index) => (
-              <button key={category} type="button" className="online-tab" onClick={() => jumpTo(index)}>
-                {category}
-              </button>
-            ))}
-          </nav>
-        ) : null}
-
         {groups.map(([category, products], index) => (
           <div key={category} id={`online-cat-${index}`} className="online-group">
             <h3 className="online-group-title">{category}</h3>
@@ -413,35 +424,47 @@ function MenuStep({ menu, cart, total, itemCount, onAdd, onChange, onClear, onVi
           </div>
         ) : (
           <ul className="cart-list">
-            {cart.map((line) => {
-              const title = line.variantName ? `${line.productName} (${line.variantName})` : line.productName;
+            {groupCart(cart).map((group) => {
+              const hasVariants = group.lines.some((line) => line.variantName);
               return (
-                <li key={line.key} className="cart-item">
-                  <div className="cart-item-info">
-                    <strong>{title}</strong>
-                    <span>{formatPeso(line.unitPrice)} each</span>
-                  </div>
-                  <div className="cart-item-controls">
-                    <div className="qty-stepper">
-                      <button type="button" className="qty-btn" onClick={() => onChange(line.key, -1)} aria-label={`One less ${title}`}>
-                        −
-                      </button>
-                      <span className="qty-value">{line.quantity}</span>
-                      <button type="button" className="qty-btn" onClick={() => onChange(line.key, 1)} aria-label={`One more ${title}`}>
-                        +
-                      </button>
-                    </div>
-                    <strong className="cart-line-total">{formatPeso(line.unitPrice * line.quantity)}</strong>
-                    <button
-                      type="button"
-                      className="cart-remove-btn"
-                      onClick={() => onChange(line.key, -line.quantity)}
-                      aria-label={`Remove ${title}`}
-                      title="Remove"
-                    >
-                      ×
-                    </button>
-                  </div>
+                <li key={group.productId} className="cart-item cart-group">
+                  {hasVariants ? <strong className="cart-group-name">{group.lines[0].productName}</strong> : null}
+                  {group.lines.map((line) => {
+                    const title = line.variantName ? `${line.productName} (${line.variantName})` : line.productName;
+                    return (
+                      <div key={line.key} className="cart-subitem">
+                        <div className="cart-item-info">
+                          {hasVariants ? (
+                            <span className="cart-item-variant">{line.variantName}</span>
+                          ) : (
+                            <strong>{line.productName}</strong>
+                          )}
+                          <span>{formatPeso(line.unitPrice)} each</span>
+                        </div>
+                        <div className="cart-item-controls">
+                          <div className="qty-stepper">
+                            <button type="button" className="qty-btn" onClick={() => onChange(line.key, -1)} aria-label={`One less ${title}`}>
+                              −
+                            </button>
+                            <span className="qty-value">{line.quantity}</span>
+                            <button type="button" className="qty-btn" onClick={() => onChange(line.key, 1)} aria-label={`One more ${title}`}>
+                              +
+                            </button>
+                          </div>
+                          <strong className="cart-line-total">{formatPeso(line.unitPrice * line.quantity)}</strong>
+                          <button
+                            type="button"
+                            className="cart-remove-btn"
+                            onClick={() => onChange(line.key, -line.quantity)}
+                            aria-label={`Remove ${title}`}
+                            title="Remove"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </li>
               );
             })}
@@ -464,17 +487,22 @@ function MenuStep({ menu, cart, total, itemCount, onAdd, onChange, onClear, onVi
         </div>
       </aside>
 
-      {cart.length > 0 && (
-        <button
-          type="button"
-          className="pos-mobile-cart-bar online-view-cart"
-          onClick={onViewCart}
-          aria-label={`View cart, ${itemCount} ${itemCount === 1 ? "item" : "items"}, ${formatPeso(total)}`}
-        >
-          <span className="online-view-count">{itemCount}</span>
-          <span className="online-view-label">View cart</span>
-          <strong className="online-view-total">{formatPeso(total)}</strong>
-        </button>
+      {!chooser && (
+      <button
+        type="button"
+        className="pos-mobile-cart-bar online-view-cart"
+        onClick={onViewCart}
+        disabled={itemCount === 0}
+        aria-label={
+          itemCount === 0
+            ? "Your cart is empty"
+            : `View cart, ${itemCount} ${itemCount === 1 ? "item" : "items"}, ${formatPeso(total)}`
+        }
+      >
+        <span key={itemCount} className="online-view-count online-view-bump">{itemCount}</span>
+        <span className="online-view-label">{itemCount === 0 ? "Your cart is empty" : "View cart"}</span>
+        <strong key={`t-${total}`} className="online-view-total online-view-bump">{formatPeso(total)}</strong>
+      </button>
       )}
 
       {chooser ? (
@@ -574,6 +602,22 @@ function LinePhoto({ src }) {
   return <span className="oc-thumb oc-thumb--empty" aria-hidden="true" />;
 }
 
+/** Quantity buttons for one cart line on the cart page. */
+function QtyControl({ line, onChange }) {
+  const label = line.variantName ? `${line.productName} (${line.variantName})` : line.productName;
+  return (
+    <div className="oc-qty" role="group" aria-label={`Quantity of ${label}`}>
+      <button type="button" onClick={() => onChange(line.key, -1)} aria-label={`Remove one ${label}`}>
+        −
+      </button>
+      <span aria-live="polite">{line.quantity}</span>
+      <button type="button" onClick={() => onChange(line.key, 1)} aria-label={`Add one ${label}`}>
+        +
+      </button>
+    </div>
+  );
+}
+
 /** Full-screen cart shown from the "View cart" bar on phones. */
 function CartStep({ cart, products, total, itemCount, shopName, address, onChange, onBack, onReview }) {
   // Lines saved before photos or categories were stored have neither, so look them up from the menu.
@@ -587,30 +631,44 @@ function CartStep({ cart, products, total, itemCount, shopName, address, onChang
       </div>
 
       <ul className="oc-card oc-lines">
-        {cart.map((line) => {
-          const product = productFor(line);
-          const photo = line.imageUrl || product?.image_url || "";
-          const category = line.category || product?.category || "";
+        {groupCart(cart).map((group) => {
+          const first = group.lines[0];
+          const product = productFor(first);
+          const photo = first.imageUrl || product?.image_url || "";
+          const category = first.category || product?.category || "";
+          const hasVariants = group.lines.some((line) => line.variantName);
+          if (!hasVariants) {
+            const line = first;
+            return (
+              <li key={line.key} className="oc-line">
+                <LinePhoto src={photo} />
+                <div className="oc-line-info">
+                  {category && category.trim().toLowerCase() !== "food" ? <span className="oc-cat">{category}</span> : null}
+                  <strong className="oc-name">{line.productName}</strong>
+                  
+                </div>
+                <strong className="oc-line-price">{formatPeso(line.unitPrice * line.quantity)}</strong>
+                <QtyControl line={line} onChange={onChange} />
+              </li>
+            );
+          }
           return (
-            <li key={line.key} className="oc-line">
+            <li key={`group-${group.productId}`} className="oc-group">
               <LinePhoto src={photo} />
-              <div className="oc-line-info">
-                {category ? <span className="oc-cat">{category}</span> : null}
-                <strong className="oc-name">
-                  {line.productName}
-                  {line.variantName ? <span className="oc-variant"> ({line.variantName})</span> : null}
-                </strong>
-                <span className="oc-muted">{formatPeso(line.unitPrice)} each</span>
-              </div>
-              <strong className="oc-line-price">{formatPeso(line.unitPrice * line.quantity)}</strong>
-              <div className="oc-qty" role="group" aria-label={`Quantity of ${line.productName}`}>
-                <button type="button" onClick={() => onChange(line.key, -1)} aria-label={`Remove one ${line.productName}`}>
-                  −
-                </button>
-                <span aria-live="polite">{line.quantity}</span>
-                <button type="button" onClick={() => onChange(line.key, 1)} aria-label={`Add one ${line.productName}`}>
-                  +
-                </button>
+              <div className="oc-group-body">
+                {category && category.trim().toLowerCase() !== "food" ? <span className="oc-cat">{category}</span> : null}
+                <strong className="oc-name">{first.productName}</strong>
+                <ul className="oc-sublines">
+                  {group.lines.map((line) => (
+                    <li key={line.key} className="oc-subline">
+                      <div className="oc-line-info">
+                        <span className="oc-variant">{line.variantName}</span>
+                        <strong className="oc-line-price">{formatPeso(line.unitPrice * line.quantity)}</strong>
+                      </div>
+                      <QtyControl line={line} onChange={onChange} />
+                    </li>
+                  ))}
+                </ul>
               </div>
             </li>
           );
@@ -653,14 +711,25 @@ function PayStep({ payment, total, qrSaved, customer, onCustomerChange, onBack, 
     if (Object.keys(next).length === 0) onPaid();
   }
 
-  function saveQr() {
+  async function saveQr() {
     if (!payment.qr_url) return;
-    const link = document.createElement("a");
-    link.href = payment.qr_url;
-    link.download = "shop-payment-qr.jpg";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+    try {
+      // Save from a local copy: Safari ignores the download attribute for links it can't read directly.
+      const response = await fetch(payment.qr_url);
+      if (!response.ok) throw new Error("QR download failed");
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = "shop-payment-qr.jpg";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch {
+      // Fallback: open the image so it can be saved by pressing and holding it.
+      window.open(payment.qr_url, "_blank", "noopener");
+    }
     onSaved();
   }
 
@@ -801,7 +870,8 @@ function ReceiptStep({ cart, total, customer, attemptKey, onBack, onSubmitted })
     <section className="oc-page online-receipt">
       <CheckoutProgress current={2} title="Upload receipt" />
       <p className="oc-lead">
-        Upload a screenshot of your successful payment of <strong>{formatPeso(total)}</strong>. We'll handle the verification.
+        Upload a screenshot of your successful <strong className="oc-nowrap">{formatPeso(total)}</strong> payment.
+        <span className="oc-lead-sub">We'll handle the verification.</span>
       </p>
 
       {previewUrl ? (
@@ -909,10 +979,11 @@ function TrackPage({ token, navigate }) {
 }
 
 function OrderStatus({ data, onRefresh }) {
+  const [showReceipt, setShowReceipt] = useState(false);
   const headline = {
     in_progress: data.progress_step <= 1
       ? "Your order has been received!"
-      : data.progress_step === 4 ? "Completed" : "Your order is moving along",
+      : "Your order is moving along",
     rejected: "We couldn't verify your payment",
     cancelled: "This order was cancelled",
     completed: "Thank you for your order!",
@@ -923,7 +994,11 @@ function OrderStatus({ data, onRefresh }) {
       <section className="oc-card oc-status">
         <div className="oc-eyebrow">
           <span>Order {data.order_number}</span>
-          <span className="oc-step-count">Step 4 of 4</span>
+          {data.state === "in_progress" || data.state === "completed" ? (
+            <span className="oc-step-count">
+              Step {Math.min(data.progress_step + 1, PROGRESS_LABELS.length)} of {PROGRESS_LABELS.length}
+            </span>
+          ) : null}
         </div>
         <h2>{headline}</h2>
         {data.state === "in_progress" && data.progress_step <= 1 ? (
@@ -956,32 +1031,58 @@ function OrderStatus({ data, onRefresh }) {
         ) : null}
       </section>
 
-      <section className="oc-card">
-        <h3 className="oc-card-title">Order summary</h3>
-        <ul className="online-summary">
-          {data.items.map((item, index) => (
-            <li key={index}>
-              <span>
-                {item.quantity} × {item.product_name}
-                {item.variant_name ? ` (${item.variant_name})` : ""}
-              </span>
-              <span>{formatPeso(item.line_total)}</span>
-            </li>
-          ))}
-        </ul>
-        <div className="oc-total-row oc-total-line">
-          <span>Total <span className="oc-muted">· pickup at the stall</span></span>
-          <strong className="oc-amount">{formatPeso(data.total_amount)}</strong>
-        </div>
-      </section>
+      <button
+        type="button"
+        className="online-btn online-btn--ghost oc-wide"
+        onClick={() => setShowReceipt((open) => !open)}
+        aria-expanded={showReceipt}
+      >
+        {showReceipt ? "Hide receipt" : "View receipt"}
+      </button>
 
-      {data.progress_step >= 3 && data.state === "in_progress" ? (
-        <section className="oc-card">
-          <h3 className="oc-card-title">Pickup</h3>
-          <p><strong>{data.shop.name}</strong></p>
-          {data.shop.address ? <p>{data.shop.address}</p> : null}
-          {data.shop.hours ? <p className="online-muted">Hours: {data.shop.hours}</p> : null}
-          {data.shop.pickup_instructions ? <p>{data.shop.pickup_instructions}</p> : null}
+      {showReceipt ? (
+        <section className="oc-card oc-receipt" aria-label="Receipt">
+          <h3 className="oc-receipt-title">Receipt</h3>
+          <dl className="oc-receipt-meta">
+            <div>
+              <dt>Name</dt>
+              <dd>{data.customer_name}</dd>
+            </div>
+            <div>
+              <dt>Payment method</dt>
+              <dd>QR Payment</dd>
+            </div>
+            <div>
+              <dt>Status</dt>
+              <dd>
+                <span className={`oc-paid-chip ${data.payment_status === "verified" ? "is-paid" : ""}`}>
+                  {data.payment_status === "verified"
+                    ? "Paid"
+                    : data.payment_status === "rejected"
+                      ? "Payment not accepted"
+                      : "Waiting for payment check"}
+                </span>
+              </dd>
+            </div>
+          </dl>
+          <ul className="online-summary">
+            {data.items.map((item, index) => (
+              <li key={index}>
+                <span>
+                  {item.quantity} × {item.product_name}
+                  {item.variant_name ? ` (${item.variant_name})` : ""}
+                </span>
+                <span>{formatPeso(item.line_total)}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="oc-total-row oc-total-line">
+            <span>Total</span>
+            <strong className="oc-amount">{formatPeso(data.total_amount)}</strong>
+          </div>
+          <p className="oc-muted oc-receipt-date">
+            {new Date(data.created_at).toLocaleString("en-PH", { timeZone: "Asia/Manila", dateStyle: "medium", timeStyle: "short" })}
+          </p>
         </section>
       ) : null}
 
@@ -1082,6 +1183,7 @@ function ProgressList({ current }) {
             <div className="oc-stage">
               <strong>{label}</strong>
               {index === 1 && index === current ? <span className="oc-muted">Usually under 5 minutes</span> : null}
+              {index === PROGRESS_LABELS.length - 1 && index === current ? <span className="oc-muted">Please collect your order at the shop.</span> : null}
             </div>
           </li>
         );
