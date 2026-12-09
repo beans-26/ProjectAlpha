@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fetchOnlineMenu, fetchOnlineTrack, resubmitOnlineReceipt, submitOnlineOrder } from "../api/online.js";
 import logoImg from "../assets/logo.jpg";
 import { formatPeso } from "../utils/money.js";
+import { cropToQr } from "../utils/qrCrop.js";
 import "./online.css";
 
 const CART_KEY = "online_checkout_v1";
@@ -711,13 +712,42 @@ function PayStep({ payment, total, qrSaved, customer, onCustomerChange, onBack, 
     if (Object.keys(next).length === 0) onPaid();
   }
 
+  // Show only the QR code itself, even if the stored image is a whole screenshot of the GCash page.
+  const [qr, setQr] = useState({ url: payment.qr_url, file: null });
+  useEffect(() => {
+    let cancelled = false;
+    let objectUrl = "";
+    setQr({ url: payment.qr_url, file: null });
+    if (!payment.qr_url) return undefined;
+    (async () => {
+      try {
+        const response = await fetch(payment.qr_url);
+        if (!response.ok) return;
+        const blob = await response.blob();
+        const cropped = await cropToQr(new File([blob], "qr", { type: blob.type }));
+        if (cancelled || !cropped) return;
+        objectUrl = URL.createObjectURL(cropped);
+        setQr({ url: objectUrl, file: cropped });
+      } catch {
+        // Keep showing the stored image if it can't be cropped.
+      }
+    })();
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [payment.qr_url]);
+
   async function saveQr() {
     if (!payment.qr_url) return;
     try {
       // Save from a local copy: Safari ignores the download attribute for links it can't read directly.
-      const response = await fetch(payment.qr_url);
-      if (!response.ok) throw new Error("QR download failed");
-      const blob = await response.blob();
+      let blob = qr.file;
+      if (!blob) {
+        const response = await fetch(payment.qr_url);
+        if (!response.ok) throw new Error("QR download failed");
+        blob = await response.blob();
+      }
       const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = objectUrl;
@@ -767,7 +797,7 @@ function PayStep({ payment, total, qrSaved, customer, onCustomerChange, onBack, 
           <strong className="oc-amount">{formatPeso(total)}</strong>
         </div>
         {payment.qr_url ? (
-          <img src={payment.qr_url} alt="Shop payment QR code" className="oc-qr" />
+          <img src={qr.url} alt="Shop payment QR code" className="oc-qr" />
         ) : (
           <p className="online-error">The payment code is not available yet. Please ask the shop for help.</p>
         )}

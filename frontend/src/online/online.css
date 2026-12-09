@@ -1417,3 +1417,8 @@ button.online-file-name {
 .online-group-title {
   text-align: center;
 }
+
+/* Only the current step's bar moves; finished steps stay still. */
+.oc-steps .is-done .oc-step-bar {
+  animation: none;
+}
