@@ -13,7 +13,7 @@ from PIL import Image
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from .models import OnlineOrder, Product, ProductVariant, ReceiptSubmission, ShopSettings
+from .models import OnlineOrder, OnlineOrderItem, Product, ProductVariant, ReceiptSubmission, ShopSettings
 
 CUSTOMER = {"name": "Maria Santos", "phone": "0917 555 0101", "email": "maria@example.com"}
 
@@ -188,11 +188,19 @@ class DuplicateKeyAcrossInstancesTests(APITestCase):
     def test_key_already_saved_in_atlas_returns_the_existing_order(self):
         with mock.patch("sales.online_service.find_online_order_id_by_key", return_value=77), \
              mock.patch("sales.online_service.pull_online_changes") as pull:
-            pull.side_effect = lambda force=False: OnlineOrder.objects.create(
-                pk=77, order_number="ON-0077", tracking_token="t" * 43, customer_name="Maria Santos",
-                customer_phone="0917 555 0101", customer_email="maria@example.com",
-                total_amount=Decimal("40.00"), idempotency_key="atlas-key-0001",
-            )
+            def pulled_from_atlas(force=False):
+                # What the pull brings in: the order made on another instance, with its items.
+                order = OnlineOrder.objects.create(
+                    pk=77, order_number="ON-0077", tracking_token="t" * 43, customer_name="Maria Santos",
+                    customer_phone="0917 555 0101", customer_email="maria@example.com",
+                    total_amount=Decimal("40.00"), idempotency_key="atlas-key-0001",
+                )
+                OnlineOrderItem.objects.create(
+                    order=order, product=self.fries, product_name="Fries", quantity=1,
+                    unit_price=Decimal("40.00"), line_total=Decimal("40.00"),
+                )
+
+            pull.side_effect = pulled_from_atlas
             res = self.client.post(
                 reverse("online-order-create"),
                 {"items": json.dumps([{"product_id": self.fries.id, "quantity": 1}]),

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { fetchOnlineReceiptUrl } from "../api/auth.js";
 
 function formatCurrency(value) {
   return new Intl.NumberFormat("en-US", {
@@ -12,50 +11,6 @@ function formatCustomerName(name) {
   const cleaned = (name || "").trim();
   if (!cleaned) return "";
   return cleaned.replace(/(^|\s)([a-z])/g, (_, space, ch) => `${space}${ch.toUpperCase()}`);
-}
-
-/** Customer payment screenshots for an online order. Tap a file to view it full size. */
-function CustomerScreenshots({ orderId, receipts }) {
-  const [viewer, setViewer] = useState(null);
-  const [error, setError] = useState("");
-
-  async function open(receipt) {
-    setError("");
-    try {
-      const url = await fetchOnlineReceiptUrl(orderId, receipt.sequence);
-      setViewer({ url, label: `Payment screenshot ${receipt.sequence}` });
-    } catch (err) {
-      setError(err.message || "Couldn't open the screenshot.");
-    }
-  }
-
-  return (
-    <article className="txn-info-card" aria-label="Customer payment screenshots">
-      <h3>Customer Payment Screenshot</h3>
-      <ul className="oo-receipts" style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
-        {receipts.map((receipt) => (
-          <li key={receipt.sequence}>
-            {receipt.available ? (
-              <button type="button" className="btn btn-secondary" onClick={() => open(receipt)}>
-                Screenshot {receipt.sequence}
-              </button>
-            ) : (
-              <span className="muted">Screenshot {receipt.sequence} was removed after 30 days.</span>
-            )}
-          </li>
-        ))}
-      </ul>
-      {error ? <p className="alert alert-error" role="status">{error}</p> : null}
-      {viewer ? (
-        <div className="oo-viewer" role="dialog" aria-modal="true" aria-label={viewer.label} onClick={() => setViewer(null)}>
-          <button type="button" className="btn btn-secondary oo-viewer-close" onClick={() => setViewer(null)}>
-            Close
-          </button>
-          <img src={viewer.url} alt={viewer.label} className="oo-viewer-img" />
-        </div>
-      ) : null}
-    </article>
-  );
 }
 
 function formatPaymentLabel(txn) {
@@ -95,12 +50,6 @@ export default function TransactionDetailsPage({
     (sum, item) => sum + Number(item.quantity || 0),
     0
   );
-  const cashier = transaction.cashier_info || {
-    username: transaction.cashier_display || "POS Register",
-    full_name: transaction.cashier_display || "POS Register",
-    email: "",
-    role: "Cashier",
-  };
 
   return (
     <div className="dashboard-page">
@@ -135,10 +84,6 @@ export default function TransactionDetailsPage({
         <article className="txn-info-card" aria-label="Transaction information">
           <h3>Transaction Information</h3>
           <dl className="txn-dl">
-            <div>
-              <dt>Cashier</dt>
-              <dd>{cashier.full_name || "—"}</dd>
-            </div>
             {transaction.customer_name && (
               <div>
                 <dt>Customer</dt>
@@ -158,16 +103,8 @@ export default function TransactionDetailsPage({
                   : formatCurrency(transaction.total_amount)}
               </dd>
             </div>
-            <div>
-              <dt>Change</dt>
-              <dd>{formatCurrency(transaction.change_amount || 0)}</dd>
-            </div>
           </dl>
         </article>
-
-        {transaction.order_type === "online" && transaction.receipts?.length > 0 && transaction.online_order_id ? (
-          <CustomerScreenshots orderId={transaction.online_order_id} receipts={transaction.receipts} />
-        ) : null}
 
         <div className="txn-order-items">
           <div>
@@ -246,14 +183,6 @@ export default function TransactionDetailsPage({
           </div>
 
           <div className="txn-summary-footer">
-            <div className="txn-summary-line">
-              <span>Subtotal</span>
-              <span>
-                {formatCurrency(
-                  transaction.subtotal_amount || transaction.total_amount
-                )}
-              </span>
-            </div>
             <div className="txn-summary-line txn-summary-grand">
               <strong>Total Amount</strong>
               <strong>{formatCurrency(transaction.total_amount)}</strong>

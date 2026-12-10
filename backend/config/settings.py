@@ -192,8 +192,23 @@ EMAIL_BACKEND = (
     if (EMAIL_HOST_USER or IS_VERCEL)
     else "django.core.mail.backends.console.EmailBackend"
 )
+# Emails are sent while the customer or staff member waits. Never let a slow mail server hang the request.
+EMAIL_TIMEOUT = 10
 # Base address of the public website, used to build tracking links in emails.
-SITE_URL = os.environ.get("SITE_URL", "").strip().rstrip("/") or "http://localhost:5173"
+def _default_site_url() -> str:
+    """Used only when SITE_URL is not set: this deployment's own address on Vercel, localhost otherwise."""
+    if IS_VERCEL:
+        if os.environ.get("VERCEL_ENV") == "production" and VERCEL_PROJECT_PRODUCTION_URL:
+            return f"https://{VERCEL_PROJECT_PRODUCTION_URL}"
+        host = os.environ.get("VERCEL_BRANCH_URL", "").strip() or VERCEL_URL
+        if host:
+            return f"https://{host}"
+    return "http://localhost:5173"
+
+
+SITE_URL = os.environ.get("SITE_URL", "").strip().rstrip("/") or _default_site_url()
+# Where the thank-you email asks customers to leave a rating (the shop's Google Maps listing).
+REVIEW_URL = os.environ.get("REVIEW_URL", "").strip() or "https://maps.app.goo.gl/673u8NawxmcCz8SaA"
 
 _default_cors = "http://localhost:5173,http://127.0.0.1:5173"
 if VERCEL_PROJECT_PRODUCTION_URL:

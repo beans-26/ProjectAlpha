@@ -68,6 +68,7 @@ def _context(order: OnlineOrder, event: str) -> dict:
         "rejection_reason": order.rejection_reason,
         "intro": INTROS[event],
         "show_heart": event == EmailLog.EVENT_COMPLETED,
+        "review_url": settings.REVIEW_URL if event == EmailLog.EVENT_COMPLETED else "",
         "logo_url": f"{settings.SITE_URL}/email-logo.png",
         "heading": SUBJECTS[event],
         "button_label": BUTTON_LABELS.get(event, DEFAULT_BUTTON),

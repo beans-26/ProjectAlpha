@@ -1,7 +1,10 @@
 """Daily housekeeping for online orders: delete old payment screenshots and retry failed emails.
 
-Receipt screenshots are personal data, so they are removed RETENTION_DAYS after the
-order is completed. The order, its amount and its reference number are kept.
+Receipt screenshots are personal data and the largest thing stored, so they are removed
+RETENTION_DAYS after the order is closed (completed or cancelled), or RETENTION_DAYS after it was
+placed if its payment was rejected and never re-sent. Orders still waiting for a payment check or
+being prepared are never touched: staff may still need the screenshot. The order, its amount and
+its reference number are kept.
 """
 
 import logging
@@ -22,11 +25,17 @@ RETENTION_DAYS = 30
 
 
 def cleanup_old_receipts(now=None) -> int:
-    """Delete screenshots of orders completed more than RETENTION_DAYS ago. Returns how many were deleted."""
+    """Delete screenshots older than RETENTION_DAYS (see the module note). Returns how many were deleted."""
     now = now or timezone.now()
     cutoff = now - timedelta(days=RETENTION_DAYS)
-    orders = OnlineOrder.objects.filter(order_status=OnlineOrder.STATUS_COMPLETED).filter(
+    closed = Q(order_status__in=(OnlineOrder.STATUS_COMPLETED, OnlineOrder.STATUS_CANCELLED)) & (
         Q(closed_at__lt=cutoff) | Q(closed_at__isnull=True, created_at__lt=cutoff)
+    )
+    rejected = Q(payment_status=OnlineOrder.PAYMENT_REJECTED, created_at__lt=cutoff)
+    orders = (
+        OnlineOrder.objects.filter(closed | rejected)
+        .filter(receipts__image_deleted_at__isnull=True)
+        .distinct()
     )
     deleted = 0
     for order in orders:

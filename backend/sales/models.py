@@ -269,14 +269,21 @@ class OnlineOrderItem(models.Model):
 
 
 class ReceiptSubmission(models.Model):
-    """A payment screenshot sent by the customer. A rejected order can have up to 3."""
+    """A payment screenshot sent by the customer.
 
-    MAX_SUBMISSIONS = 3
+    Up to MAX_SUBMISSIONS can come with the order (a short payment topped up with a second one),
+    and a rejected order can be re-sent MAX_RESUBMISSIONS more times. The two limits are separate.
+    """
+
+    MAX_SUBMISSIONS = 3  # screenshots sent at checkout
+    MAX_RESUBMISSIONS = 2  # new screenshots sent after a rejection
 
     order = models.ForeignKey(OnlineOrder, on_delete=models.CASCADE, related_name="receipts")
     sequence = models.PositiveSmallIntegerField(default=1)
     image = models.ImageField(upload_to="receipts/", blank=True, null=True)
     submitted_at = models.DateTimeField(default=timezone.now)
+    # True when sent from the tracking page after a rejection (counts against MAX_RESUBMISSIONS).
+    is_resubmission = models.BooleanField(default=False)
     # Set when the receipt images are cleaned up after the order closes.
     image_deleted_at = models.DateTimeField(null=True, blank=True)
 

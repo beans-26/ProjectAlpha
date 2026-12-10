@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import logoImg from "../assets/logo.jpg";
 import { fetchOnlineStaffCounts, fetchOrderQueue, logoutUser } from "../api/auth.js";
 import { playSound } from "../utils/sounds.js";
+import { pollWhileVisible } from "../utils/visiblePoll.js";
 
-const ONLINE_POLL_MS = 20000;
+const ONLINE_POLL_MS = 3000;
 
 function getInitials(user) {
   const full = `${user?.first_name || ""} ${user?.last_name || ""}`.trim();
@@ -143,12 +144,13 @@ export default function MainLayout({
       }
     }
     poll();
-    const timer = setInterval(poll, ONLINE_POLL_MS);
+    // Still checks (more slowly) while the tab is hidden, so the new-order sound keeps working.
+    const stopPolling = pollWhileVisible(poll, ONLINE_POLL_MS, { hiddenMs: 20000 });
     // The Online Orders page announces each verify/reject so the badge updates at once.
     window.addEventListener("online-orders-updated", poll);
     return () => {
       cancelled = true;
-      clearInterval(timer);
+      stopPolling();
       window.removeEventListener("online-orders-updated", poll);
     };
   }, []);

@@ -191,6 +191,14 @@ class OnlineTrackingTests(APITestCase):
         self.assertIn("Track My Order", html)
         self.assertIn(self.order.order_number, message.body)
 
+    def test_only_the_thank_you_email_asks_for_a_google_rating(self):
+        from django.conf import settings as django_settings
+        self.assertNotIn(django_settings.REVIEW_URL, mail.outbox[0].body)  # order received
+        send_order_email(self.order, EmailLog.EVENT_COMPLETED)
+        thank_you = mail.outbox[-1]
+        self.assertIn(django_settings.REVIEW_URL, thank_you.body)
+        self.assertIn("Rate us on Google", thank_you.alternatives[0][0])
+
     def test_same_email_is_never_sent_twice(self):
         send_order_email(self.order, EmailLog.EVENT_RECEIVED)
         send_order_email(self.order, EmailLog.EVENT_RECEIVED)

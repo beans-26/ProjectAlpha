@@ -363,3 +363,18 @@
 .oo-confirm-backdrop .oo-confirm strong {
   font-size: 1.15rem;
 }
+
+/* Match the Order Queue panel header and keep the order rows compact. */
+.oo-page > .queue-panel-header {
+  margin-bottom: 4px;
+}
+.oo-page > .queue-panel-header h2 {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 700;
+}
+.oo-row {
+  min-height: 0;
+  padding: 8px 12px;
+  font-size: 0.9rem;
+}

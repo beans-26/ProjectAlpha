@@ -80,6 +80,7 @@ def encode_online_order(order: OnlineOrder) -> dict:
             "img": r.image.name if r.image else "",
             "at": r.submitted_at,
             "del": r.image_deleted_at,
+            "re": r.is_resubmission,
         }
         for r in ReceiptSubmission.objects.filter(order_id=order.pk).order_by("sequence")
     ]
@@ -130,6 +131,37 @@ def push_online_order(order: OnlineOrder) -> None:
         db[COLL_ONLINE_ORDERS].replace_one({"_id": order.pk}, doc, upsert=True)
     except _pymongo_errors() as exc:
         raise MongoSyncError(f"Could not save online order #{order.pk}: {exc}") from exc
+
+
+def claim_payment_status(order_id: int, expected: str, new: str) -> bool:
+    """Move the order's payment status in Atlas only if it is still ``expected``.
+
+    Each serverless instance decides from its own copy of the data, so two staff tapping at the
+    same moment on different instances could both act. This conditional update lets only one win.
+    True when this caller won (or when sync is off and the local row lock is enough).
+    """
+    if not push_enabled():
+        return True
+    db = _db_or_raise()
+    try:
+        result = db[COLL_ONLINE_ORDERS].update_one(
+            {"_id": order_id, "pay": expected}, {"$set": {"pay": new, "updated_at": _now()}}
+        )
+    except _pymongo_errors() as exc:
+        raise MongoSyncError(f"Could not claim online order #{order_id}: {exc}") from exc
+    return result.matched_count == 1
+
+
+def release_payment_claim(order_id: int, claimed: str, back_to: str) -> None:
+    """Undo a claim when the rest of the action failed, so the order isn't stuck half-done."""
+    if not push_enabled():
+        return
+    try:
+        _db_or_raise()[COLL_ONLINE_ORDERS].update_one(
+            {"_id": order_id, "pay": claimed}, {"$set": {"pay": back_to, "updated_at": _now()}}
+        )
+    except Exception:  # noqa: BLE001 - best effort; the original error is what matters
+        logger.warning("Could not release the claim on online order #%s", order_id, exc_info=True)
 
 
 def push_shop_settings(settings_obj: ShopSettings) -> None:
@@ -223,6 +255,7 @@ def _apply_online_order(doc) -> None:
             image=r.get("img") or None,
             submitted_at=_aware(r.get("at")) or _now(),
             image_deleted_at=_aware(r.get("del")),
+            is_resubmission=bool(r["re"]) if "re" in r else int(r.get("seq", 1)) > 1,
         )
         for r in doc.get("receipts") or []
     ])

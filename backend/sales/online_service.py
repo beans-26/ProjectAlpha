@@ -19,13 +19,21 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from . import images  # noqa: F401  (sets Pillow's decompression-bomb limit)
 from .models import EmailLog, OnlineOrder, OnlineOrderItem, Product, ProductVariant, ReceiptSubmission, ShopSettings
 from .online_emails import send_order_email
-from .online_sync import find_online_order_id_by_key, push_online_order, pull_online_changes
+from .online_sync import (
+    claim_payment_status,
+    find_online_order_id_by_key,
+    pull_online_changes,
+    push_online_order,
+    release_payment_claim,
+)
 
 MAX_LINE_QUANTITY = 999
 MAX_LINES = 100
 IDEMPOTENCY_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 RECEIPT_MAX_BYTES = 5 * 1024 * 1024
 RECEIPT_MAX_SIDE_PX = 1600  # keeps the amount and reference number readable
+# All screenshots of one order together. The page shrinks them before upload, so real ones are far smaller.
+RECEIPTS_TOTAL_MAX_BYTES = 8 * 1024 * 1024
 RECEIPT_ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
 
 
@@ -136,7 +144,7 @@ def normalize_receipt(upload) -> bytes:
             else:
                 img = img.convert("RGB")
             out = io.BytesIO()
-            img.save(out, format="WEBP", quality=85, method=6)
+            img.save(out, format="WEBP", quality=80, method=4)
     except OnlineOrderError:
         raise
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError, ValueError) as exc:
@@ -162,13 +170,28 @@ def find_existing_order(idempotency_key: str | None):
 
 
 def create_online_order(
-    *, customer: dict, items: list, idempotency_key: str | None = None, receipt=None
+    *, customer: dict, items: list, idempotency_key: str | None = None, receipt=None, receipts=None
 ) -> OnlineOrder:
-    """Create a pending order with its first receipt. Raises OnlineOrderError for rule violations.
+    """Create a pending order with its payment screenshots. Raises OnlineOrderError for rule violations.
+
+    `receipts` is a list of screenshots (a short payment can be topped up with more); `receipt` is
+    kept for a single screenshot.
 
     The order, its items, the receipt record and the Atlas write happen inside
     one database transaction, so a failed Atlas write leaves nothing behind.
     """
+    uploads = list(receipts) if receipts is not None else ([receipt] if receipt is not None else [])
+    if sum(getattr(upload, "size", 0) or 0 for upload in uploads) > RECEIPTS_TOTAL_MAX_BYTES:
+        raise OnlineOrderError(
+            "Your screenshots are too large together. Please send smaller ones.", "receipt_too_large", "receipt"
+        )
+    if len(uploads) > ReceiptSubmission.MAX_SUBMISSIONS:
+        raise OnlineOrderError(
+            f"You can send up to {ReceiptSubmission.MAX_SUBMISSIONS} screenshots for one order.",
+            "too_many_receipts",
+            "receipt",
+        )
+
     if not ordering_is_open():
         raise OnlineOrderError(
             "Online ordering is closed right now. Please try again later.", "closed"
@@ -178,9 +201,9 @@ def create_online_order(
 
     existing = find_existing_order(idempotency_key)
     if existing is not None:
-        return existing
+        return _replay(existing, customer, lines)
 
-    receipt_bytes = normalize_receipt(receipt) if receipt is not None else None
+    receipt_bytes = [normalize_receipt(upload) for upload in uploads]
 
     try:
         order = _save_online_order(customer, lines, total, idempotency_key, receipt_bytes)
@@ -189,18 +212,80 @@ def create_online_order(
         existing = find_existing_order(idempotency_key)
         if existing is None:
             raise
-        return existing
+        return _replay(existing, customer, lines)
     # Sent only after the order is safely saved. A failed email never undoes the order.
     send_order_email(order, EmailLog.EVENT_RECEIVED)
     return order
+
+
+def _order_signature(email: str, lines) -> tuple:
+    """What makes two checkout attempts "the same order": who ordered and exactly what.
+
+    ``lines`` are (product_id, variant_name, quantity); quantities of the same product and option are
+    added up, the same way the cart is merged before pricing.
+    """
+    totals: dict[tuple, int] = {}
+    for product_id, variant_name, quantity in lines:
+        key = (product_id, variant_name or "")
+        totals[key] = totals.get(key, 0) + int(quantity)
+    return ((email or "").strip().lower(), tuple(sorted(totals.items(), key=repr)))
+
+
+def _stored_signature(order: OnlineOrder) -> tuple:
+    return _order_signature(
+        order.customer_email,
+        [(i.product_id, i.variant_name, i.quantity) for i in OnlineOrderItem.objects.filter(order=order)],
+    )
+
+
+def _key_reused() -> OnlineOrderError:
+    return OnlineOrderError(
+        "This checkout was already used for a different order. Please go back to your cart and submit again.",
+        "key_reused",
+    )
+
+
+def _replay(existing: OnlineOrder, customer: dict, lines: list) -> OnlineOrder:
+    """Return the order a retry key already made, but only for the same customer and the same items.
+
+    A retry key is only for resending the identical request after a lost connection. Anything else
+    (a changed cart, or someone else's key) is refused, so an order is never handed to the wrong person.
+    """
+    asked = _order_signature(
+        customer["email"],
+        [(line["product"].id, line["variant_name"], line["quantity"]) for line in lines],
+    )
+    if asked != _stored_signature(existing):
+        raise _key_reused()
+    return existing
+
+
+def replay_existing_order(existing: OnlineOrder, raw_customer: dict, raw_items) -> OnlineOrder:
+    """The same check for the early replay in the view, which runs before the cart is priced
+    (so a retry still works if the shop closed or an item sold out in the meantime)."""
+    try:
+        lines = []
+        for line in raw_items:
+            variant_id = line.get("variant_id")
+            variant_name = ""
+            if variant_id not in (None, ""):
+                variant_name = (
+                    ProductVariant.objects.filter(pk=int(variant_id)).values_list("name", flat=True).first() or "?"
+                )
+            lines.append((int(line.get("product_id")), variant_name, int(line.get("quantity"))))
+    except (TypeError, ValueError, AttributeError):
+        raise _key_reused()
+    if _order_signature(raw_customer.get("email", ""), lines) != _stored_signature(existing):
+        raise _key_reused()
+    return existing
 
 
 def resubmit_receipt(order: OnlineOrder, upload) -> OnlineOrder:
     """Attach a new screenshot to a rejected order (the customer's own tracking page)."""
     if order.payment_status != OnlineOrder.PAYMENT_REJECTED:
         raise OnlineOrderError("This order doesn't need a new receipt.", "not_rejected")
-    used = ReceiptSubmission.objects.filter(order=order).count()
-    if used >= ReceiptSubmission.MAX_SUBMISSIONS:
+    resent = ReceiptSubmission.objects.filter(order=order, is_resubmission=True).count()
+    if resent >= ReceiptSubmission.MAX_RESUBMISSIONS:
         raise OnlineOrderError(
             "You've used all your receipt attempts. Please contact the shop for help.",
             "limit_reached",
@@ -213,14 +298,24 @@ def resubmit_receipt(order: OnlineOrder, upload) -> OnlineOrder:
         ).update(payment_status=OnlineOrder.PAYMENT_PENDING, rejection_reason="")
         if moved != 1:
             raise OnlineOrderError("This order doesn't need a new receipt.", "not_rejected")
-        stored_name = store_receipt(receipt_bytes)
-        ReceiptSubmission.objects.create(order=order, sequence=used + 1, image=stored_name)
-        order.refresh_from_db()
-        push_online_order(order)
+        # The same guard across serverless instances: only one re-send can move it in Atlas.
+        if not claim_payment_status(order.pk, OnlineOrder.PAYMENT_REJECTED, OnlineOrder.PAYMENT_PENDING):
+            raise OnlineOrderError("This order doesn't need a new receipt.", "not_rejected")
+        try:
+            stored_name = store_receipt(receipt_bytes)
+            next_sequence = ReceiptSubmission.objects.filter(order=order).count() + 1
+            ReceiptSubmission.objects.create(
+                order=order, sequence=next_sequence, image=stored_name, is_resubmission=True
+            )
+            order.refresh_from_db()
+            push_online_order(order)
+        except Exception:
+            release_payment_claim(order.pk, OnlineOrder.PAYMENT_PENDING, OnlineOrder.PAYMENT_REJECTED)
+            raise
     return order
 
 
-def _save_online_order(customer, lines, total, idempotency_key, receipt_bytes):
+def _save_online_order(customer, lines, total, idempotency_key, receipts_bytes):
     with db_transaction.atomic():
         order = OnlineOrder(
             tracking_token=secrets.token_urlsafe(32),
@@ -239,8 +334,8 @@ def _save_online_order(customer, lines, total, idempotency_key, receipt_bytes):
             OnlineOrderItem(order=order, **{k: v for k, v in line.items()})
             for line in lines
         ])
-        if receipt_bytes is not None:
-            stored_name = store_receipt(receipt_bytes)
-            ReceiptSubmission.objects.create(order=order, sequence=1, image=stored_name)
+        for sequence, data in enumerate(receipts_bytes, start=1):
+            stored_name = store_receipt(data)
+            ReceiptSubmission.objects.create(order=order, sequence=sequence, image=stored_name)
         push_online_order(order)
     return order

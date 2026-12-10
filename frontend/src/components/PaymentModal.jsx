@@ -18,6 +18,8 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
   const inFlightRef = useRef(false);
   const [customerName, setCustomerName] = useState("");
   const [amountTendered, setAmountTendered] = useState("");
+  // "cash": the cashier types the amount received. "qr": the customer paid on GCash and the cashier confirms it arrived.
+  const [method, setMethod] = useState("cash");
   // Intentional second step: the cashier confirms the cash is in hand before the order is saved.
   const [confirmingStep, setConfirmingStep] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -30,6 +32,7 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
     checkoutKeyRef.current = newCheckoutKey();
     setCustomerName("");
     setAmountTendered("");
+    setMethod("cash");
     setConfirmingStep(false);
     setError("");
   }, [isOpen]);
@@ -61,6 +64,8 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
     hasCash &&
     !Number.isNaN(parsedTendered) &&
     parsedTendered >= Number(totalAmount.toFixed(2));
+  const isCash = method === "cash";
+  const canSubmit = isCustomerNameValid && (!isCash || isCashValid);
   const changeAmount = isCashValid ? Math.max(0, parsedTendered - totalAmount) : 0;
   const stillNeeded =
     hasCash && !Number.isNaN(parsedTendered) && parsedTendered < totalAmount
@@ -94,7 +99,7 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
       return;
     }
 
-    if (!isCashValid) {
+    if (isCash && !isCashValid) {
       setError("Cash received must be at least the total.");
       return;
     }
@@ -114,8 +119,8 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
           ...(item.variant ? { variant_id: item.variant.id } : {}),
           quantity: item.quantity,
         })),
-        paymentMethod: "cash",
-        amountTendered: parsedTendered.toFixed(2),
+        paymentMethod: method,
+        amountTendered: isCash ? parsedTendered.toFixed(2) : undefined,
         customerName,
         idempotencyKey: checkoutKeyRef.current,
       });
@@ -157,7 +162,7 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
         <div className="modal-header">
           <div>
             <h2 id="payment-modal-title">
-              {confirmingStep ? "Confirm cash received" : "Take payment"}
+              {confirmingStep ? (isCash ? "Confirm cash received" : "Confirm GCash payment") : "Take payment"}
             </h2>
             <p className="muted">
               {itemCount} {itemCount === 1 ? "item" : "items"}
@@ -185,22 +190,34 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
             <>
               <div className="payment-summary-banner">
                 <div>
-                  <strong>Did you receive {formatPeso(parsedTendered)} in cash?</strong>
+                  <strong>
+                    {isCash
+                      ? `Did you receive ${formatPeso(parsedTendered)} in cash?`
+                      : `Did you receive ${formatPeso(totalAmount)} on GCash?`}
+                  </strong>
                   <p className="muted" style={{ margin: "4px 0 0", fontSize: "0.85rem" }}>
-                    Please verify you have the cash in hand before finalizing this order.
+                    {isCash
+                      ? "Please verify you have the cash in hand before finalizing this order."
+                      : "Check the payment arrived in your GCash app before finalizing this order."}
                   </p>
                 </div>
               </div>
 
-              <div className="pay-readout is-change">
-                <span className="pay-readout-label">Change</span>
-                <strong className="pay-readout-value">{formatPeso(changeAmount)}</strong>
-              </div>
+              {isCash ? (
+                <div className="pay-readout is-change">
+                  <span className="pay-readout-label">Change</span>
+                  <strong className="pay-readout-value">{formatPeso(changeAmount)}</strong>
+                </div>
+              ) : null}
 
               <div className="pay-confirm-details">
                 <span>Customer: {customerName.trim()}</span>
                 <span>Total: {formatPeso(totalAmount)}</span>
-                <span>Cash received: {formatPeso(parsedTendered)}</span>
+                {isCash ? (
+                  <span>Cash received: {formatPeso(parsedTendered)}</span>
+                ) : (
+                  <span>Paid with: GCash</span>
+                )}
               </div>
 
               <div className="pay-footer">
@@ -230,6 +247,33 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
           <div className="payment-summary-banner">
             <span className="pay-total-label">Total</span>
             <strong className="payment-total-value">{formatPeso(totalAmount)}</strong>
+          </div>
+
+          <div className="payment-method-grid payment-method-grid--compact" role="group" aria-label="Payment method">
+            <button
+              type="button"
+              className={`payment-method-btn ${isCash ? "is-active" : ""}`}
+              aria-pressed={isCash}
+              onClick={() => {
+                setError("");
+                setMethod("cash");
+              }}
+              disabled={submitting}
+            >
+              <span className="payment-method-title">Cash</span>
+            </button>
+            <button
+              type="button"
+              className={`payment-method-btn ${!isCash ? "is-active" : ""}`}
+              aria-pressed={!isCash}
+              onClick={() => {
+                setError("");
+                setMethod("qr");
+              }}
+              disabled={submitting}
+            >
+              <span className="payment-method-title">GCash</span>
+            </button>
           </div>
 
           <div className="cash-payment-panel">
@@ -263,55 +307,64 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
               />
             </div>
 
-            <div className="field">
-              <label htmlFor="cash-tendered-input" className="field-label">
-                Cash received
-              </label>
-              <input
-                ref={cashInputRef}
-                id="cash-tendered-input"
-                type="text"
-                inputMode="decimal"
-                pattern="[0-9]*[.]?[0-9]*"
-                autoComplete="off"
-                enterKeyHint="done"
-                placeholder="₱0"
-                className={`input pay-cash-input ${stillNeeded > 0 ? "has-error" : ""}`}
-                value={amountTendered}
-                aria-describedby="pay-readout"
-                onChange={(e) => {
-                  const cleaned = e.target.value
-                    .replace(/[^0-9.]/g, "")
-                    .replace(/(\..*)\./g, "$1");
-                  setAmountTendered(cleaned);
-                }}
-                onFocus={(e) => e.target.select()}
-                disabled={submitting}
-              />
-            </div>
+            {isCash ? (
+              <>
+              <div className="field">
+                <label htmlFor="cash-tendered-input" className="field-label">
+                  Cash received
+                </label>
+                <input
+                  ref={cashInputRef}
+                  id="cash-tendered-input"
+                  type="text"
+                  inputMode="decimal"
+                  pattern="[0-9]*[.]?[0-9]*"
+                  autoComplete="off"
+                  enterKeyHint="done"
+                  placeholder="₱0"
+                  className={`input pay-cash-input ${stillNeeded > 0 ? "has-error" : ""}`}
+                  value={amountTendered}
+                  aria-describedby="pay-readout"
+                  onChange={(e) => {
+                    const cleaned = e.target.value
+                      .replace(/[^0-9.]/g, "")
+                      .replace(/(\..*)\./g, "$1");
+                    setAmountTendered(cleaned);
+                  }}
+                  onFocus={(e) => e.target.select()}
+                  disabled={submitting}
+                />
+              </div>
 
-            <div className="quick-cash-row" role="group" aria-label="Cash amounts">
-              {quickCashAmounts.map((amt) => {
-                const selected = isCashValid && parsedTendered === amt;
-                return (
-                  <button
-                    key={amt}
-                    type="button"
-                    className={`btn-mini ${selected ? "is-active" : ""}`}
-                    aria-pressed={selected}
-                    onClick={() => setAmountTendered(String(amt))}
-                    disabled={submitting}
-                  >
-                    {amt === exactAmount ? `Exact ${formatPeso(amt)}` : formatPeso(amt)}
-                  </button>
-                );
-              })}
-            </div>
+              <div className="quick-cash-row" role="group" aria-label="Cash amounts">
+                {quickCashAmounts.map((amt) => {
+                  const selected = isCashValid && parsedTendered === amt;
+                  return (
+                    <button
+                      key={amt}
+                      type="button"
+                      className={`btn-mini ${selected ? "is-active" : ""}`}
+                      aria-pressed={selected}
+                      onClick={() => setAmountTendered(String(amt))}
+                      disabled={submitting}
+                    >
+                      {amt === exactAmount ? `Exact ${formatPeso(amt)}` : formatPeso(amt)}
+                    </button>
+                  );
+                })}
+              </div>
 
-            <div id="pay-readout" className={`pay-readout ${readout.tone}`} aria-live="polite">
-              <span className="pay-readout-label">{readout.label}</span>
-              <strong className="pay-readout-value">{readout.value}</strong>
-            </div>
+              <div id="pay-readout" className={`pay-readout ${readout.tone}`} aria-live="polite">
+                <span className="pay-readout-label">{readout.label}</span>
+                <strong className="pay-readout-value">{readout.value}</strong>
+              </div>
+              </>
+            ) : (
+            <p className="pay-gcash-note muted">
+              Ask the customer to show the GCash payment. Check that {formatPeso(totalAmount)} arrived in your
+              GCash app, then confirm below.
+            </p>
+            )}
           </div>
 
           <div className="pay-footer">
@@ -326,9 +379,9 @@ export default function PaymentModal({ isOpen, cartItems, totalAmount, onClose, 
             <button
               type="submit"
               className="btn btn-primary"
-              disabled={submitting || !isCustomerNameValid || !isCashValid}
+              disabled={submitting || !canSubmit}
             >
-              Confirm Payment
+              {isCash ? "Confirm Payment" : "Confirm GCash Payment"}
             </button>
           </div>
           </>

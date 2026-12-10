@@ -22,5 +22,6 @@ Hours: {{ shop_hours }}
 Pickup instructions: {{ pickup_instructions }}
 {% endif %}
 {% if show_track %}Track your order: {{ track_url }}
+{% endif %}{% if review_url %}Enjoyed your food? Rate us on Google: {{ review_url }}
 {% endif %}
 {{ shop_name }}

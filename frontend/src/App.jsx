@@ -14,7 +14,7 @@ import SettingsPage from "./components/SettingsPage.jsx";
 
 /** Customer pages: no login needed, so they never redirect to the staff login. */
 function isPublicPath(path) {
-  return path === "/order" || path.startsWith("/order/") || path.startsWith("/track/");
+  return path === "/order" || path.startsWith("/order/") || path.startsWith("/track/") || path === "/privacy";
 }
 
 function getRoleTarget(user) {

@@ -1,6 +1,7 @@
 """URL configuration for ProjectAlpha backend."""
 
 import mimetypes
+import posixpath
 from pathlib import Path
 
 from django.conf import settings
@@ -13,8 +14,12 @@ from django.views.static import serve
 
 def serve_media(request, path):
     """Serve uploaded media from the active storage, falling back to bundled backend/media."""
+    # Normalise first, so "./receipts/x", "shop/../receipts/x" or "Receipts/x" can't get past the check.
+    path = posixpath.normpath(path.replace("\\", "/")).lstrip("/")
+    if path in ("", ".") or path == ".." or path.startswith("../"):
+        raise Http404("Media file not found.")
     # Payment screenshots are private: only staff reach them, through an authenticated endpoint.
-    if path.startswith("receipts/"):
+    if path.lower() == "receipts" or path.lower().startswith("receipts/"):
         raise Http404("Media file not found.")
     get_content_type = getattr(default_storage, "get_content_type", None)
     if get_content_type is not None:

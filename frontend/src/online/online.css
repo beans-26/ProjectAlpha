@@ -55,10 +55,10 @@
   max-width: 1180px;
 }
 
-/* Leave room under the menu so the last row clears the fixed Checkout bar on phones. */
+/* The fixed "View order" bar's room is kept in the footer (see .online-footer), so the menu needs little here. */
 @media (max-width: 1024px) {
   .online-body:has(.pos-mobile-cart-bar) {
-    padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: 16px;
   }
 }
 
@@ -1421,4 +1421,211 @@ button.online-file-name {
 /* Only the current step's bar moves; finished steps stay still. */
 .oc-steps .is-done .oc-step-bar {
   animation: none;
+}
+
+/* After Save QR Code is tapped, the button and a note confirm it. */
+.online-btn.is-saved {
+  border-color: var(--fresh);
+  color: var(--fresh);
+}
+.oc-saved-note {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--fresh);
+  font-weight: 600;
+}
+
+/* Adding to the order: the product card gets a ring and a rising +1, and the cart bar flashes. */
+.pos-product-card {
+  position: relative;
+}
+.oc-add-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+.oc-add-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  border: 3px solid var(--ketchup);
+  animation: oc-add-ring 0.6s ease-out forwards;
+}
+.oc-add-plus {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, 0);
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: var(--ketchup);
+  color: #fff;
+  font-weight: 800;
+  font-size: 1.1rem;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.25);
+  animation: oc-add-plus 0.9s ease-out forwards;
+}
+@keyframes oc-add-ring {
+  0% { opacity: 1; transform: scale(0.96); }
+  100% { opacity: 0; transform: scale(1.04); }
+}
+@keyframes oc-add-plus {
+  0% { opacity: 0; transform: translate(-50%, 16px) scale(0.6); }
+  25% { opacity: 1; transform: translate(-50%, 0) scale(1.15); }
+  60% { opacity: 1; transform: translate(-50%, -18px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -34px) scale(1); }
+}
+.online-view-cart.is-added {
+  animation: oc-bar-flash 0.6s ease-out;
+}
+@keyframes oc-bar-flash {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(192, 38, 26, 0.6); }
+  40% { transform: scale(1.04); box-shadow: 0 0 0 10px rgba(192, 38, 26, 0); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(192, 38, 26, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .oc-add-ring, .oc-add-plus, .online-view-cart.is-added { animation: none; }
+  .oc-add-plus { opacity: 1; }
+}
+
+/* The uploaded payment screenshot, shown as the image itself. Tapping it opens the full view. */
+.oc-shot-button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  background: var(--surface);
+  cursor: zoom-in;
+}
+
+.oc-shot-button img {
+  display: block;
+  width: 100%;
+  max-height: 280px;
+  height: auto;
+  object-fit: contain;
+  margin: 0 auto;
+}
+
+/* Confirmation before submitting a payment screenshot. */
+.oc-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 16px 0 0;
+  font-size: 0.95rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.oc-confirm input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  flex: none;
+  accent-color: var(--ketchup, #c0261a);
+}
+
+/* Reminder under the receipt title. */
+.oc-receipt-note {
+  margin: -4px 0 12px;
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--muted, #6b5a4e);
+}
+
+/* Several payment screenshots on the upload step. */
+.oc-shots {
+  display: grid;
+  gap: 12px;
+}
+
+.oc-shots .oc-uploaded {
+  gap: 8px;
+}
+
+.oc-add-shot {
+  justify-self: center;
+  padding: 10px 16px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink);
+  font: 600 0.95rem var(--font-text);
+  cursor: pointer;
+}
+
+.oc-add-hint {
+  margin: 0;
+  text-align: center;
+  font-size: 0.9rem;
+}
+
+/* ---- Privacy & cookies ---- */
+.online-footer {
+  padding: 20px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  text-align: center;
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+}
+
+/* The menu's fixed "View order" bar sits over the bottom of the page: leave room only then. */
+.online-shell:has(.pos-mobile-cart-bar) .online-footer {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+
+.online-footer a {
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.online-copyright {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted, #8a7560);
+}
+
+.oc-note a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.oc-legal {
+  display: block;
+  line-height: 1.55;
+}
+
+.oc-legal h1 {
+  margin: 0 0 4px;
+  font-size: 1.4rem;
+}
+
+.oc-legal h2 {
+  margin: 20px 0 6px;
+  font-size: 1.05rem;
+}
+
+.oc-legal p,
+.oc-legal ul {
+  margin: 0 0 10px;
+}
+
+.oc-legal ul {
+  padding-left: 20px;
+}
+
+.oc-legal-line {
+  display: block;
+  font-weight: 600;
+}
+
+.oc-legal .oc-wide {
+  margin-top: 16px;
 }

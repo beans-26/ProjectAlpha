@@ -11,7 +11,12 @@ from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken, UntypedToken
 
-from .authentication import MUST_CHANGE_PASSWORD_CLAIM
+from .authentication import (
+    MUST_CHANGE_PASSWORD_CLAIM,
+    PASSWORD_FINGERPRINT_CLAIM,
+    password_fingerprint,
+    token_matches_password,
+)
 from .security import (
     clear_failed_logins,
     is_locked_out,
@@ -116,6 +121,7 @@ class LoginView(APIView):
         )
         refresh = RefreshToken.for_user(user)
         refresh["username"] = user.username
+        refresh[PASSWORD_FINGERPRINT_CLAIM] = password_fingerprint(user)
         if must_change:
             refresh[MUST_CHANGE_PASSWORD_CLAIM] = True
         role = resolve_user_role(user)
@@ -164,6 +170,8 @@ class CookieTokenRefreshView(APIView):
             target_user = User.objects.filter(pk=user_id).first() if user_id else None
             if target_user is None or not target_user.is_active:
                 raise InvalidToken("User account is disabled or no longer exists.")
+            if not token_matches_password(token_payload, target_user):
+                raise InvalidToken("The password was changed since this session started.")
             serializer.is_valid(raise_exception=True)
         except (TokenError, InvalidToken):
             response = Response(
@@ -276,6 +284,7 @@ class ChangePasswordView(APIView):
                 pass
         refresh = RefreshToken.for_user(request.user)
         refresh["username"] = request.user.username
+        refresh[PASSWORD_FINGERPRINT_CLAIM] = password_fingerprint(request.user)
         remember = request.COOKIES.get(settings.JWT_REMEMBER_COOKIE_NAME, "1") == "1"
         response = Response(
             {"detail": "Password updated successfully."},

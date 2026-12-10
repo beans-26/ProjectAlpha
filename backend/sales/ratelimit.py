@@ -22,9 +22,20 @@ _ttl_ready = False
 
 
 def client_ip(request) -> str:
-    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    ip = forwarded.split(",")[0].strip() if forwarded else ""
-    return ip or request.META.get("REMOTE_ADDR", "unknown")
+    """The caller's IP address, taken only from a source the caller cannot fake.
+
+    On Vercel, the edge proxy writes the real client address into its own headers (a value sent
+    by the caller is replaced). Anywhere else there is no trusted proxy, so the address of the
+    direct connection is used. The first X-Forwarded-For entry is never trusted: the caller
+    controls it, and trusting it would let anyone skip every rate limit.
+    """
+    meta = request.META
+    if getattr(settings, "IS_VERCEL", False):
+        for header in ("HTTP_X_VERCEL_FORWARDED_FOR", "HTTP_X_REAL_IP"):
+            value = meta.get(header, "").split(",")[0].strip()
+            if value:
+                return value
+    return meta.get("REMOTE_ADDR", "") or "unknown"
 
 
 def _hash(value: str) -> str:

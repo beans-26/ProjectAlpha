@@ -172,6 +172,8 @@ class LoginAbuseTests(_Base):
         res = self.client.post(url, {"username": "boss", "password": PASSWORD}, format="json")
         self.assertEqual(res.status_code, 429, "correct password must not work while locked")
 
+    # Pinned off: a local .env may set ALLOW_WEAK_PASSWORDS=1 for testing, which skips this check.
+    @override_settings(ALLOW_WEAK_PASSWORDS=False)
     def test_default_password_must_be_changed_before_use(self):
         User.objects.create_user(username="admin", password="admin", is_staff=True, is_superuser=True)
         res = self.client.post(reverse("auth-login"), {"username": "admin", "password": "admin"}, format="json")

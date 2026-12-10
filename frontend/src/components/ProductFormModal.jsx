@@ -96,6 +96,8 @@ export default function ProductFormModal({
   const [applyingCrop, setApplyingCrop] = useState(false);
 
   const [saving, setSaving] = useState(false);
+  // Blocks a second save before the button has re-rendered as disabled (a fast double tap).
+  const savingRef = useRef(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
 
@@ -289,6 +291,7 @@ export default function ProductFormModal({
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (savingRef.current) return;
     setError("");
     setFieldErrors({});
 
@@ -352,6 +355,7 @@ export default function ProductFormModal({
       payload.remove_image = true;
     }
 
+    savingRef.current = true;
     setSaving(true);
     try {
       const saved = isEditing
@@ -364,6 +368,7 @@ export default function ProductFormModal({
       }
       setError(err.message || "Unable to save product.");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }

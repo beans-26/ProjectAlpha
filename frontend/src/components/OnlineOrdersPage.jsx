@@ -6,9 +6,10 @@ import {
   verifyOnlineStaffOrder,
 } from "../api/auth.js";
 import { formatPeso } from "../utils/money.js";
+import { pollWhileVisible } from "../utils/visiblePoll.js";
 import "./OnlineOrdersPage.css";
 
-const REFRESH_MS = 20000;
+const REFRESH_MS = 3000;
 
 function formatWhen(value) {
   if (!value) return "";
@@ -35,8 +36,7 @@ export default function OnlineOrdersPage() {
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, REFRESH_MS);
-    return () => clearInterval(timer);
+    return pollWhileVisible(load, REFRESH_MS);
   }, [load]);
 
   const selected = list.orders.find((order) => order.id === selectedId) || null;
@@ -64,8 +64,8 @@ export default function OnlineOrdersPage() {
   }, [load]);
 
   return (
-    <div className="oo-page">
-      <div className="oo-page-head">
+    <section className="panel oo-page" aria-label="Online Orders">
+      <div className="queue-panel-header">
         <h2>Online Orders</h2>
         <p className="muted">Waiting for payment check</p>
       </div>
@@ -75,9 +75,9 @@ export default function OnlineOrdersPage() {
       {loading && list.orders.length === 0 ? (
         <p className="muted oo-empty">Loading orders...</p>
       ) : list.orders.length === 0 ? (
-        <section className="panel">
-          <p className="muted oo-empty">No payments waiting for a check.</p>
-        </section>
+        <div className="empty-catalog">
+          <p className="muted">No payments waiting for a check.</p>
+        </div>
       ) : (
         <ul className="oo-list oo-list-grid">
           {list.orders.map((order) => (
@@ -115,7 +115,7 @@ export default function OnlineOrdersPage() {
           </div>
         </div>
       ) : null}
-    </div>
+    </section>
   );
 }
 
@@ -164,7 +164,7 @@ function OrderDetail({ order, onVerified, onRejected }) {
     setBusy(true);
     try {
       const url = await fetchOnlineReceiptUrl(order.id, receipt.sequence);
-      setViewer({ url, label: `Payment screenshot ${receipt.sequence}` });
+      setViewer({ url, label: "Payment screenshot" });
     } catch (err) {
       setNotice({ type: "error", text: err.message });
     } finally {
@@ -227,7 +227,7 @@ function OrderDetail({ order, onVerified, onRejected }) {
                 onClick={() => showReceipt(receipt)}
               >
                 <span className="oo-receipt-text">
-                  {receipt.available ? `Screenshot ${receipt.sequence}` : `Screenshot ${receipt.sequence} (removed)`}
+                  {receipt.available ? "Screenshot" : "Screenshot (removed)"}
                   <span className="muted"> · sent {formatWhen(receipt.submitted_at)}</span>
                 </span>
                 {receipt.available ? (

@@ -14,6 +14,7 @@ from .online_service import (
     OnlineOrderError,
     create_online_order,
     find_existing_order,
+    replay_existing_order,
     resubmit_receipt,
 )
 from .ratelimit import allow_request
@@ -129,8 +130,8 @@ def _track_payload(order: OnlineOrder) -> dict:
         state = "completed"
     else:
         state = "in_progress"
-    used = ReceiptSubmission.objects.filter(order=order).count()
-    left = max(ReceiptSubmission.MAX_SUBMISSIONS - used, 0)
+    resent = ReceiptSubmission.objects.filter(order=order, is_resubmission=True).count()
+    left = max(ReceiptSubmission.MAX_RESUBMISSIONS - resent, 0)
     return {
         "order_number": order.order_number,
         "created_at": order.created_at.isoformat(),
@@ -212,7 +213,7 @@ class OnlineReceiptResubmitView(APIView):
 def _error(exc: OnlineOrderError):
     if exc.code == "closed":
         http_status = status.HTTP_403_FORBIDDEN
-    elif exc.code in ("not_rejected", "limit_reached"):
+    elif exc.code in ("not_rejected", "limit_reached", "key_reused"):
         http_status = status.HTTP_409_CONFLICT
     else:
         http_status = status.HTTP_400_BAD_REQUEST
@@ -244,12 +245,6 @@ class OnlineOrderCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        existing = find_existing_order(key)
-        if existing is not None:
-            response = Response(_order_payload(existing), status=status.HTTP_200_OK)
-            response["Idempotent-Replayed"] = "true"
-            return response
-
         raw_items = request.data.get("items") or ""
         if len(raw_items) > MAX_ITEMS_JSON_CHARS:
             return _error(OnlineOrderError("Your cart is too large.", "too_many_items", "items"))
@@ -258,8 +253,20 @@ class OnlineOrderCreateView(APIView):
         except (TypeError, ValueError):
             return _error(OnlineOrderError("Some items in your cart are invalid.", "invalid_item", "items"))
 
-        receipt = request.FILES.get("receipt")
-        if receipt is None:
+        # A retry of a request that already made an order gets that order back, but only when it is
+        # the same customer and the same items. Anyone else holding the key gets nothing.
+        existing = find_existing_order(key)
+        if existing is not None:
+            try:
+                replay_existing_order(existing, {"email": request.data.get("email", "")}, items)
+            except OnlineOrderError as exc:
+                return _error(exc)
+            response = Response(_order_payload(existing), status=status.HTTP_200_OK)
+            response["Idempotent-Replayed"] = "true"
+            return response
+
+        receipts = request.FILES.getlist("receipt")
+        if not receipts:
             return _error(OnlineOrderError("Please upload your payment screenshot.", "receipt_required", "receipt"))
 
         customer = {
@@ -271,7 +278,7 @@ class OnlineOrderCreateView(APIView):
                 customer=customer,
                 items=items,
                 idempotency_key=key,
-                receipt=receipt,
+                receipts=receipts,
             )
         except OnlineOrderError as exc:
             return _error(exc)

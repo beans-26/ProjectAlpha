@@ -3,12 +3,32 @@ import { fetchOnlineMenu, fetchOnlineTrack, resubmitOnlineReceipt, submitOnlineO
 import logoImg from "../assets/logo.jpg";
 import { formatPeso } from "../utils/money.js";
 import { cropToQr } from "../utils/qrCrop.js";
+import { shrinkImage } from "../utils/shrinkImage.js";
+import { pollWhileVisible } from "../utils/visiblePoll.js";
+import PrivacyPage from "./PrivacyPage.jsx";
 import "./online.css";
 
 const CART_KEY = "online_checkout_v1";
 const EMPTY_CUSTOMER = { name: "", email: "" };
 const RECEIPT_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const RECEIPT_MAX_BYTES = 5 * 1024 * 1024;
+// A picked screenshot may be bigger than RECEIPT_MAX_BYTES: it is shrunk on the phone first.
+const RECEIPT_PICK_MAX_BYTES = 25 * 1024 * 1024;
+
+/** Check a picked screenshot and shrink it for upload. Returns { file } or { error }. */
+async function prepareReceipt(picked) {
+  if (!RECEIPT_TYPES.includes(picked.type)) {
+    return { error: "Please upload a screenshot in JPG, PNG or WebP format." };
+  }
+  if (picked.size > RECEIPT_PICK_MAX_BYTES) {
+    return { error: "That file is too large. Please choose a screenshot." };
+  }
+  const file = await shrinkImage(picked);
+  if (file.size > RECEIPT_MAX_BYTES) {
+    return { error: "That screenshot is too large. Please choose a smaller one." };
+  }
+  return { file };
+}
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const PROGRESS_LABELS = ["Order submitted", "Checking payment", "Preparing your order", "Your order is ready for pickup"];
@@ -20,7 +40,11 @@ function capitalizeWords(value) {
 
 function newId() {
   if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID().replace(/-/g, "");
-  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+  // Older browsers: still use the secure random source, never Math.random (the key must be unguessable).
+  if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+    return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}${Math.random().toString(36).slice(2, 12)}`;
 }
 
 /** Cart lines grouped by product and sorted by name, so related items (e.g. "Burgers" and "Plain burger") sit together. */
@@ -39,6 +63,15 @@ function groupCart(cart) {
   return groups.sort((a, b) =>
     a.lines[0].productName.localeCompare(b.lines[0].productName, undefined, { sensitivity: "base" }),
   );
+}
+
+/** Same cart and email -> same string. Used to decide whether a retry key still fits the order. */
+function checkoutSignature(cart, customer) {
+  const lines = cart
+    .map((line) => `${line.productId}:${line.variantId ?? ""}:${line.quantity}`)
+    .sort()
+    .join("|");
+  return `${(customer.email || "").trim().toLowerCase()}#${lines}`;
 }
 
 function loadSaved() {
@@ -68,20 +101,34 @@ function clearSaved() {
   }
 }
 
-/** Public entry point for /order and /track/<token>. Staff login is not involved. */
+/** Public entry point for /order, /track/<token> and /privacy. Staff login is not involved. */
 export default function OnlineFlow({ path, navigate }) {
+  if (path.replace(/\/+$/, "") === "/privacy") return <PrivacyPage navigate={navigate} />;
   const trackMatch = path.match(/^\/track\/([^/]+)$/);
   if (trackMatch) {
     return <TrackPage token={decodeURIComponent(trackMatch[1])} navigate={navigate} />;
   }
-  return <OrderFlow navigate={navigate} />;
+  return <OrderFlow path={path} navigate={navigate} />;
 }
 
-function OrderFlow({ navigate }) {
+// Each checkout step has its own address, so the URL always says which page the customer is on.
+const STEP_PATHS = { menu: "/order", cart: "/order/cart", pay: "/order/pay", receipt: "/order/receipt" };
+
+function stepFromPath(path) {
+  const clean = (path || "").replace(/\/+$/, "");
+  if (clean === "/order/cart") return "cart";
+  if (clean === "/order/pay") return "pay";
+  if (clean === "/order/receipt") return "receipt";
+  return "menu";
+}
+
+function OrderFlow({ path, navigate }) {
   const saved = useMemo(() => loadSaved(), []);
   const [menu, setMenu] = useState(null);
   const [menuError, setMenuError] = useState("");
-  const [step, setStep] = useState(saved?.step || "menu");
+  // The step comes from the URL, not from saved state, so /order always opens the menu.
+  const step = stepFromPath(path);
+  const setStep = (next) => navigate(STEP_PATHS[next] || STEP_PATHS.menu);
   // Drop saved lines with no valid quantity, so an empty cart never looks like it has items.
   const [cart, setCart] = useState(() =>
     Array.isArray(saved?.cart)
@@ -91,18 +138,22 @@ function OrderFlow({ navigate }) {
   const [customer, setCustomer] = useState({ ...EMPTY_CUSTOMER, ...(saved?.customer || {}) });
   // The key is kept with the saved state, so a retry after a dropped connection
   // cannot create a second order.
-  const [attemptKey, setAttemptKey] = useState(saved?.attemptKey || null);
+  // The retry key for this exact checkout: { key, sig }. sig records the cart and email it was made for,
+  // so a changed order gets a new key instead of replaying the earlier one.
+  const [attemptKey, setAttemptKey] = useState(
+    saved?.attemptKey && typeof saved.attemptKey === "object" && saved.attemptKey.key ? saved.attemptKey : null,
+  );
   // I've paid only unlocks after the QR was saved. Kept with the saved state so it survives the trip to the payment app.
   const [qrSaved, setQrSaved] = useState(Boolean(saved?.qrSaved));
 
   useEffect(() => {
-    saveState({ step, cart, customer, attemptKey, qrSaved });
-  }, [step, cart, customer, attemptKey, qrSaved]);
+    saveState({ cart, customer, attemptKey, qrSaved });
+  }, [cart, customer, attemptKey, qrSaved]);
 
   // An empty cart means the menu. Without this, a saved "cart" step stays hidden behind the menu
   // and jumps into view the moment the first item is added.
   useEffect(() => {
-    if (cart.length === 0 && step !== "menu") setStep("menu");
+    if (cart.length === 0 && step !== "menu") navigate(STEP_PATHS.menu, true);
   }, [cart.length, step]);
 
   async function loadMenu() {
@@ -121,8 +172,23 @@ function OrderFlow({ navigate }) {
   const total = cart.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
   const itemCount = cart.reduce((sum, line) => sum + line.quantity, 0);
 
+  // Each add records which product was added and when, so the card and cart bar can pulse.
+  const [added, setAdded] = useState(null);
+  // Counts adds so the cart bar can restart its pulse each time; never cleared.
+  const [addCount, setAddCount] = useState(0);
+
+  // The pulse is over after a second. Clearing the marker stops it replaying when the menu is redrawn
+  // (for example after emptying the cart and coming back).
+  useEffect(() => {
+    if (!added) return undefined;
+    const timer = setTimeout(() => setAdded(null), 1000);
+    return () => clearTimeout(timer);
+  }, [added]);
+
   function addToCart(product, variant) {
     const key = `${product.id}-${variant ? variant.id : "base"}`;
+    setAdded({ productId: product.id, n: Date.now() + Math.random() });
+    setAddCount((count) => count + 1);
     setCart((current) => {
       const existing = current.find((line) => line.key === key);
       if (existing) {
@@ -203,6 +269,8 @@ function OrderFlow({ navigate }) {
           total={total}
           itemCount={itemCount}
           onAdd={addToCart}
+          added={added}
+          addCount={addCount}
           onChange={changeQuantity}
           onClear={() => setCart([])}
           onViewCart={() => setStep("cart")}
@@ -242,7 +310,8 @@ function OrderFlow({ navigate }) {
           onBack={() => setStep("cart")}
           onSaved={() => setQrSaved(true)}
           onPaid={() => {
-            setAttemptKey((current) => current || newId());
+            const sig = checkoutSignature(cart, customer);
+            setAttemptKey((current) => (current && current.sig === sig ? current : { key: newId(), sig }));
             setStep("receipt");
           }}
         />
@@ -256,7 +325,7 @@ function OrderFlow({ navigate }) {
         cart={cart}
         total={total}
         customer={customer}
-        attemptKey={attemptKey}
+        attemptKey={attemptKey?.key}
         onBack={() => setStep("pay")}
         onSubmitted={(order) => {
           clearSaved();
@@ -277,11 +346,23 @@ function Shell({ children, shopName, navigate, wide = false }) {
         </button>
       </header>
       <div className={`online-body ${wide ? "online-body--wide" : ""}`}>{children}</div>
+      <footer className="online-footer">
+        <a
+          href="/privacy"
+          onClick={(event) => {
+            event.preventDefault();
+            navigate("/privacy");
+          }}
+        >
+          Privacy &amp; Cookies
+        </a>
+        <p className="online-copyright">© {shopName || "Hotdog ni Besh"}</p>
+      </footer>
     </main>
   );
 }
 
-function MenuStep({ menu, cart, total, itemCount, onAdd, onChange, onClear, onViewCart, onContinue }) {
+function MenuStep({ menu, cart, total, itemCount, onAdd, onChange, onClear, onViewCart, onContinue, added, addCount }) {
   const [chooser, setChooser] = useState(null);
 
   const groups = useMemo(() => {
@@ -342,6 +423,12 @@ function MenuStep({ menu, cart, total, itemCount, onAdd, onChange, onClear, onVi
                 const priceLabel = onlinePriceLabel(product);
                 return (
                   <article key={product.id} className={`pos-product-card ${qtyInCart > 0 ? "is-in-order" : ""}`}>
+                    {added && added.productId === product.id ? (
+                      <span key={added.n} className="oc-add-fx" aria-hidden="true">
+                        <span className="oc-add-ring" />
+                        <span className="oc-add-plus">+1</span>
+                      </span>
+                    ) : null}
                     <button
                       type="button"
                       className="pos-product-tap"
@@ -490,18 +577,19 @@ function MenuStep({ menu, cart, total, itemCount, onAdd, onChange, onClear, onVi
 
       {!chooser && (
       <button
+        key={`bar-${addCount}`}
         type="button"
-        className="pos-mobile-cart-bar online-view-cart"
+        className={`pos-mobile-cart-bar online-view-cart ${added ? "is-added" : ""}`}
         onClick={onViewCart}
         disabled={itemCount === 0}
         aria-label={
           itemCount === 0
-            ? "Your cart is empty"
-            : `View cart, ${itemCount} ${itemCount === 1 ? "item" : "items"}, ${formatPeso(total)}`
+            ? "Your order is empty"
+            : `View order, ${itemCount} ${itemCount === 1 ? "item" : "items"}, ${formatPeso(total)}`
         }
       >
         <span key={itemCount} className="online-view-count online-view-bump">{itemCount}</span>
-        <span className="online-view-label">{itemCount === 0 ? "Your cart is empty" : "View cart"}</span>
+        <span className="online-view-label">{itemCount === 0 ? "Your order is empty" : "View order"}</span>
         <strong key={`t-${total}`} className="online-view-total online-view-bump">{formatPeso(total)}</strong>
       </button>
       )}
@@ -789,6 +877,13 @@ function PayStep({ payment, total, qrSaved, customer, onCustomerChange, onBack, 
           />
         </Field>
         <p className="oc-note">We'll email your order confirmation, payment updates and pickup notice.</p>
+        <p className="oc-note">
+          By placing an order, you agree to our{" "}
+          <a href="/privacy" target="_blank" rel="noopener">
+            Privacy Policy
+          </a>
+          .
+        </p>
       </div>
 
       <div className="oc-card oc-pay-card">
@@ -808,9 +903,20 @@ function PayStep({ payment, total, qrSaved, customer, onCustomerChange, onBack, 
         ) : null}
         <p className="oc-center oc-muted">Open GCash, Maya, or your banking app and pay exactly {formatPeso(total)}.</p>
         {payment.instructions ? <p className="oc-center oc-muted">{payment.instructions}</p> : null}
-        <button type="button" className="online-btn online-btn--ghost oc-wide" onClick={saveQr} disabled={!payment.qr_url}>
-          Save QR Code
+        <button
+          type="button"
+          className={`online-btn online-btn--ghost oc-wide ${qrSaved ? "is-saved" : ""}`}
+          onClick={saveQr}
+          disabled={!payment.qr_url}
+          aria-live="polite"
+        >
+          {qrSaved ? "✓ QR code saved" : "Save QR Code"}
         </button>
+        {qrSaved ? (
+          <p className="oc-center oc-saved-note" role="status">
+            The QR code is saved. Pay in your app, then tap “I've paid”.
+          </p>
+        ) : null}
       </div>
 
       <StickyBar>
@@ -832,44 +938,55 @@ function PayStep({ payment, total, qrSaved, customer, onCustomerChange, onBack, 
   );
 }
 
+// Most screenshots one order can carry (the first payment plus top-ups for a short payment).
+const MAX_RECEIPTS = 3;
+
 function ReceiptStep({ cart, total, customer, attemptKey, onBack, onSubmitted }) {
-  const [file, setFile] = useState(null);
-  const [previewUrl, setPreviewUrl] = useState("");
-  const [viewing, setViewing] = useState(false);
+  const [shots, setShots] = useState([]); // { id, file, url }
+  const [viewingId, setViewingId] = useState(null);
+  const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const inFlight = useRef(false);
   const inputRef = useRef(null);
+  const shotsRef = useRef([]);
+  shotsRef.current = shots;
 
-  useEffect(() => {
-    if (!file) {
-      setPreviewUrl("");
-      return undefined;
-    }
-    const url = URL.createObjectURL(file);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
+  // Free the preview images when the customer leaves this step.
+  useEffect(() => () => shotsRef.current.forEach((shot) => URL.revokeObjectURL(shot.url)), []);
 
-  function chooseFile(event) {
+  const viewing = shots.find((shot) => shot.id === viewingId) || null;
+
+  async function chooseFile(event) {
     const picked = event.target.files?.[0];
     event.target.value = "";
     if (!picked) return;
-    if (!RECEIPT_TYPES.includes(picked.type)) {
-      setError("Please upload a screenshot in JPG, PNG or WebP format.");
+    if (shots.length >= MAX_RECEIPTS) {
+      setError(`You can send up to ${MAX_RECEIPTS} screenshots for one order.`);
       return;
     }
-    if (picked.size > RECEIPT_MAX_BYTES) {
-      setError("That screenshot is larger than 5 MB. Please choose a smaller one.");
+    const { file, error: problem } = await prepareReceipt(picked);
+    if (problem) {
+      setError(problem);
       return;
     }
     setError("");
-    setFile(picked);
+    setShots((list) =>
+      list.length >= MAX_RECEIPTS ? list : [...list, { id: newId(), file, url: URL.createObjectURL(file) }],
+    );
+  }
+
+  function removeShot(id) {
+    const gone = shots.find((shot) => shot.id === id);
+    if (gone) URL.revokeObjectURL(gone.url);
+    setShots((list) => list.filter((shot) => shot.id !== id));
+    setViewingId(null);
+    setError("");
   }
 
   async function submit() {
     // Guard against double taps: a second click while one request is running does nothing.
-    if (inFlight.current || !file) return;
+    if (inFlight.current || shots.length === 0) return;
     inFlight.current = true;
     setSubmitting(true);
     setError("");
@@ -885,7 +1002,7 @@ function ReceiptStep({ cart, total, customer, attemptKey, onBack, onSubmitted })
           quantity: line.quantity,
         }))),
       );
-      form.append("receipt", file, file.name);
+      shots.forEach((shot) => form.append("receipt", shot.file, shot.file.name));
       const order = await submitOnlineOrder({ idempotencyKey: attemptKey, form });
       onSubmitted(order);
     } catch (err) {
@@ -904,15 +1021,31 @@ function ReceiptStep({ cart, total, customer, attemptKey, onBack, onSubmitted })
         <span className="oc-lead-sub">We'll handle the verification.</span>
       </p>
 
-      {previewUrl ? (
-        <div className="oc-card oc-uploaded">
-          <button type="button" className="online-file-name" onClick={() => setViewing(true)}>
-            {file?.name}
-          </button>
-          {viewing ? <ScreenshotViewer src={previewUrl} alt="Your payment screenshot" onClose={() => setViewing(false)} /> : null}
-          <button type="button" className="oc-back" onClick={() => inputRef.current?.click()}>
-            Replace screenshot
-          </button>
+      {shots.length > 0 ? (
+        <div className="oc-shots">
+          {shots.map((shot, index) => (
+            <div className="oc-card oc-uploaded" key={shot.id}>
+              <button
+                type="button"
+                className="oc-shot-button"
+                onClick={() => setViewingId(shot.id)}
+                aria-label={`View payment screenshot ${index + 1}`}
+              >
+                <img src={shot.url} alt={`Your payment screenshot ${index + 1}`} />
+              </button>
+              <button type="button" className="oc-back" onClick={() => removeShot(shot.id)} disabled={submitting}>
+                Remove
+              </button>
+            </div>
+          ))}
+          {shots.length < MAX_RECEIPTS ? (
+            <>
+              <button type="button" className="oc-add-shot" onClick={() => inputRef.current?.click()} disabled={submitting}>
+                + Add another screenshot
+              </button>
+              <p className="oc-muted oc-add-hint">Only add another if your first payment was short and you paid the rest.</p>
+            </>
+          ) : null}
         </div>
       ) : (
         <button type="button" className="oc-dropzone" onClick={() => inputRef.current?.click()}>
@@ -921,12 +1054,20 @@ function ReceiptStep({ cart, total, customer, attemptKey, onBack, onSubmitted })
           <span className="oc-muted">Make sure the amount and reference number are visible.</span>
         </button>
       )}
+      {viewing ? <ScreenshotViewer src={viewing.url} alt="Your payment screenshot" onClose={() => setViewingId(null)} /> : null}
       <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseFile} hidden />
 
       {error ? <p className="online-error" role="alert">{error}</p> : null}
 
+      {shots.length > 0 ? (
+        <label className="oc-confirm">
+          <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
+          <span>I confirm these screenshots are my true, successful payment.</span>
+        </label>
+      ) : null}
+
       <StickyBar>
-        <button type="button" className="online-btn oc-cta" onClick={submit} disabled={!file || submitting}>
+        <button type="button" className="online-btn oc-cta" onClick={submit} disabled={shots.length === 0 || !confirmed || submitting}>
           {submitting ? (
             <>
               <span className="spinner" aria-hidden="true" /> Sending...
@@ -943,7 +1084,7 @@ function ReceiptStep({ cart, total, customer, attemptKey, onBack, onSubmitted })
   );
 }
 
-const TRACK_REFRESH_MS = 15000;
+const TRACK_REFRESH_MS = 3000;
 const DONE_STATES = ["completed", "cancelled"];
 
 function TrackPage({ token, navigate }) {
@@ -970,8 +1111,7 @@ function TrackPage({ token, navigate }) {
   // Keep the status fresh while the order is still moving.
   useEffect(() => {
     if (!active) return undefined;
-    const timer = setInterval(load, TRACK_REFRESH_MS);
-    return () => clearInterval(timer);
+    return pollWhileVisible(load, TRACK_REFRESH_MS);
   }, [active, load]);
 
   return (
@@ -997,7 +1137,7 @@ function TrackPage({ token, navigate }) {
           </section>
         ) : null}
 
-        {data ? <OrderStatus data={data} onRefresh={load} /> : null}
+        {data ? <OrderStatus data={data} token={token} onRefresh={load} /> : null}
         <StickyBar>
           <button type="button" className="online-btn online-btn--ghost oc-wide" onClick={() => navigate("/order")}>
             ← Back to menu
@@ -1008,7 +1148,7 @@ function TrackPage({ token, navigate }) {
   );
 }
 
-function OrderStatus({ data, onRefresh }) {
+function OrderStatus({ data, token, onRefresh }) {
   const [showReceipt, setShowReceipt] = useState(false);
   const headline = {
     in_progress: data.progress_step <= 1
@@ -1053,7 +1193,7 @@ function OrderStatus({ data, onRefresh }) {
 
         {data.state === "rejected" ? (
           <ResubmitReceipt
-            token={data.tracking_token}
+            token={token}
             reason={data.rejection_reason}
             canResubmit={data.can_resubmit}
             onSent={onRefresh}
@@ -1073,6 +1213,7 @@ function OrderStatus({ data, onRefresh }) {
       {showReceipt ? (
         <section className="oc-card oc-receipt" aria-label="Receipt">
           <h3 className="oc-receipt-title">Receipt</h3>
+          <p className="oc-receipt-note">Show this receipt to the cashier.</p>
           <dl className="oc-receipt-meta">
             <div>
               <dt>Name</dt>
@@ -1139,20 +1280,17 @@ function ResubmitReceipt({ token, reason, canResubmit, onSent }) {
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  function chooseFile(event) {
+  async function chooseFile(event) {
     const picked = event.target.files?.[0];
     event.target.value = "";
     if (!picked) return;
-    if (!RECEIPT_TYPES.includes(picked.type)) {
-      setError("Please upload a screenshot in JPG, PNG or WebP format.");
-      return;
-    }
-    if (picked.size > RECEIPT_MAX_BYTES) {
-      setError("That screenshot is larger than 5 MB. Please choose a smaller one.");
+    const { file: prepared, error: problem } = await prepareReceipt(picked);
+    if (problem) {
+      setError(problem);
       return;
     }
     setError("");
-    setFile(picked);
+    setFile(prepared);
   }
 
   async function send() {

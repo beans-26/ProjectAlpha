@@ -199,6 +199,7 @@ class ProductCreateUpdateSerializer(serializers.ModelSerializer):
         remove_image = validated_data.pop("remove_image", False)
         variants = validated_data.pop("variants", None)
         new_image = validated_data.get("image")
+        old_image_name = instance.image.name if instance.image else ""
         with transaction.atomic():
             product = super().update(instance, validated_data)
             self._sync_variants(product, variants)
@@ -207,6 +208,20 @@ class ProductCreateUpdateSerializer(serializers.ModelSerializer):
                 product.image = None
                 product.save(update_fields=["image"])
             push_product(product)
+        # Free the replaced photo's space, unless another product still shows the same file
+        # (the sample menu shares one photo per category).
+        still_used = Product.objects.filter(image=old_image_name).exclude(pk=product.pk).exists()
+        if (
+            new_image
+            and old_image_name
+            and product.image
+            and product.image.name != old_image_name
+            and not still_used
+        ):
+            try:
+                product.image.storage.delete(old_image_name)
+            except Exception:  # noqa: BLE001 - a leftover file is harmless
+                pass
         return product
 
 

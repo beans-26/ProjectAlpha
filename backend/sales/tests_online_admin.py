@@ -62,6 +62,10 @@ class ShopSettingsAdminTests(APITestCase):
         self.assertTrue(settings_obj.online_ordering_open)
         self.assertIsNotNone(response.data["payment_qr_url"])
         self.assertNotIn("payment_qr_file", response.data)
+        # Stored as a compact lossless WebP, not the raw upload.
+        self.assertTrue(settings_obj.payment_qr.name.endswith(".webp"))
+        with settings_obj.payment_qr.open("rb") as fh:
+            self.assertEqual(Image.open(fh).format, "WEBP")
 
     def test_a_file_that_is_not_an_image_is_refused(self):
         self.client.force_authenticate(self.admin)
@@ -122,6 +126,25 @@ class ReceiptCleanupTests(APITestCase):
     def test_running_cleanup_twice_deletes_nothing_new(self):
         cleanup_old_receipts()
         self.assertEqual(cleanup_old_receipts(), 0)
+
+    def _rejected_order(self, days_ago):
+        order = create_online_order(
+            customer=CUSTOMER,
+            items=[{"product_id": self.fries.id, "quantity": 1}],
+            receipt=_png_upload(),
+        )
+        OnlineOrder.objects.filter(pk=order.pk).update(
+            payment_status=OnlineOrder.PAYMENT_REJECTED,
+            created_at=timezone.now() - timedelta(days=days_ago),
+        )
+        return order
+
+    def test_screenshots_of_old_rejected_orders_are_deleted_too(self):
+        old_rejected = self._rejected_order(days_ago=40)
+        recent_rejected = self._rejected_order(days_ago=3)
+        cleanup_old_receipts()
+        self.assertIsNotNone(ReceiptSubmission.objects.get(order=old_rejected).image_deleted_at)
+        self.assertIsNone(ReceiptSubmission.objects.get(order=recent_rejected).image_deleted_at)
 
 
 @override_settings(STORAGES=IN_MEMORY)

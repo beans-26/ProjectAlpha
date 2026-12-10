@@ -27,7 +27,7 @@ from .models import (
 )
 from .mongo import MongoSyncError, is_sync_enabled, push_transaction
 from .online_emails import send_order_email
-from .online_sync import pull_online_changes, push_online_order
+from .online_sync import claim_payment_status, pull_online_changes, push_online_order, release_payment_claim
 
 REFERENCE_RE = re.compile(r"^[A-Za-z0-9-]{4,40}$")
 REASON_MAX = 300
@@ -116,46 +116,69 @@ def verify_order(order_id: int, reference, user):
                 409,
             )
 
-        txn = Transaction.objects.create(
-            reference=_new_transaction_reference(),
-            cashier=user,
-            cashier_name=user.get_username(),
-            customer_name=order.customer_name,
-            payment_method=Transaction.PAYMENT_QR,
-            status=Transaction.STATUS_COMPLETED,
-            queue_status=Transaction.QUEUE_PREPARING
-            if order.order_status == OnlineOrder.STATUS_PREPARING
-            else Transaction.QUEUE_READY,
-            total_amount=order.total_amount,
-            amount_tendered=order.total_amount,
-        )
-        TransactionItem.objects.bulk_create([
-            TransactionItem(
-                transaction=txn,
-                product_id=item.product_id,
-                product_name=item.product_name,
-                sku=item.sku,
-                variant_name=item.variant_name,
-                quantity=item.quantity,
-                unit_price=item.unit_price,
-                line_total=item.line_total,
-            )
-            for item in items
-        ])
-
-        order.payment_status = OnlineOrder.PAYMENT_VERIFIED
-        order.reference_number = reference
-        order.rejection_reason = ""
-        order.verified_by = user
-        order.verified_at = timezone.now()
-        order.transaction = txn
-        order.save()
-        _push_txn(txn)
-        push_online_order(order)
+        if not claim_payment_status(order.pk, OnlineOrder.PAYMENT_PENDING, OnlineOrder.PAYMENT_VERIFIED):
+            return _lost_claim(order.pk, OnlineOrder.PAYMENT_VERIFIED)
+        try:
+            order = _record_verification(order, items, reference, user)
+        except Exception:
+            release_payment_claim(order.pk, OnlineOrder.PAYMENT_VERIFIED, OnlineOrder.PAYMENT_PENDING)
+            raise
 
     # Sent after the sale is saved. A failed email is recorded and never undoes the verification.
     send_order_email(order, EmailLog.EVENT_CONFIRMED)
     return order, True
+
+
+def _lost_claim(order_id: int, wanted: str):
+    """Another instance changed this payment first. Same result: success, nothing to do. Otherwise: refuse."""
+    _refresh_from_atlas()
+    order = OnlineOrder.objects.filter(pk=order_id).first()
+    if order is not None and order.payment_status == wanted:
+        return order, False
+    raise StaffActionError(
+        "Someone else just handled this payment. The list has been refreshed.", "already_handled", 409
+    )
+
+
+def _record_verification(order, items, reference, user):
+    """Create the sale for a verified online order and save it locally and to Atlas. Returns the order."""
+    txn = Transaction.objects.create(
+        reference=_new_transaction_reference(),
+        cashier=user,
+        cashier_name=user.get_username(),
+        customer_name=order.customer_name,
+        payment_method=Transaction.PAYMENT_QR,
+        status=Transaction.STATUS_COMPLETED,
+        queue_status=Transaction.QUEUE_PREPARING
+        if order.order_status == OnlineOrder.STATUS_PREPARING
+        else Transaction.QUEUE_READY,
+        total_amount=order.total_amount,
+        amount_tendered=order.total_amount,
+    )
+    TransactionItem.objects.bulk_create([
+        TransactionItem(
+            transaction=txn,
+            product_id=item.product_id,
+            product_name=item.product_name,
+            sku=item.sku,
+            variant_name=item.variant_name,
+            quantity=item.quantity,
+            unit_price=item.unit_price,
+            line_total=item.line_total,
+        )
+        for item in items
+    ])
+
+    order.payment_status = OnlineOrder.PAYMENT_VERIFIED
+    order.reference_number = reference
+    order.rejection_reason = ""
+    order.verified_by = user
+    order.verified_at = timezone.now()
+    order.transaction = txn
+    order.save()
+    _push_txn(txn)
+    push_online_order(order)
+    return order
 
 
 def reject_order(order_id: int, reason, user):
@@ -174,10 +197,16 @@ def reject_order(order_id: int, reason, user):
             return order, False
         if order.payment_status != OnlineOrder.PAYMENT_PENDING:
             raise StaffActionError("Only a payment that is waiting for checking can be rejected.", "not_pending", 409)
-        order.payment_status = OnlineOrder.PAYMENT_REJECTED
-        order.rejection_reason = reason
-        order.save()
-        push_online_order(order)
+        if not claim_payment_status(order.pk, OnlineOrder.PAYMENT_PENDING, OnlineOrder.PAYMENT_REJECTED):
+            return _lost_claim(order.pk, OnlineOrder.PAYMENT_REJECTED)
+        try:
+            order.payment_status = OnlineOrder.PAYMENT_REJECTED
+            order.rejection_reason = reason
+            order.save()
+            push_online_order(order)
+        except Exception:
+            release_payment_claim(order.pk, OnlineOrder.PAYMENT_REJECTED, OnlineOrder.PAYMENT_PENDING)
+            raise
 
     # One rejection email per screenshot, so the second rejection is not blocked by the first.
     latest = ReceiptSubmission.objects.filter(order=order).order_by("-sequence").first()

@@ -5578,3 +5578,20 @@ input[type="date"].input {
   padding: 3px 9px;
   font-size: 0.74rem;
 }
+
+/* Compact Cash / GCash switch at the top of the payment window. */
+.payment-method-grid--compact {
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.payment-method-grid--compact .payment-method-btn {
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.payment-method-grid--compact .payment-method-title {
+  font-size: 0.9rem;
+}
