@@ -195,6 +195,37 @@ class SharedPhotoTests(APITestCase):
 
 
 @override_settings(STORAGES=IN_MEMORY)
+class PhotoUrlVersionTests(APITestCase):
+    def _menu_photo(self, product_id):
+        res = self.client.get(reverse("online-menu"))
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        for p in res.data["products"]:
+            if p["id"] == product_id:
+                return p["image_url"]
+        self.fail("product missing from menu")
+
+    def test_photo_url_changes_when_the_photo_changes(self):
+        first = default_storage.save("products/Hotdog_one.webp", ContentFile(b"one"))
+        product = Product.objects.create(name="Hotdog", sku="HOT-V", price=Decimal("40.00"), image=first)
+        url_before = self._menu_photo(product.pk)
+        self.assertIn("?v=", url_before)
+
+        product.image = default_storage.save("products/Hotdog_two.webp", ContentFile(b"two"))
+        product.save()
+        url_after = self._menu_photo(product.pk)
+        self.assertNotEqual(url_before, url_after)
+
+    def test_photo_url_is_stable_for_the_same_photo(self):
+        name = default_storage.save("products/Drinks_same.webp", ContentFile(b"same"))
+        product = Product.objects.create(name="Drinks", sku="DRK-V", price=Decimal("20.00"), image=name)
+        self.assertEqual(self._menu_photo(product.pk), self._menu_photo(product.pk))
+
+    def test_product_without_photo_has_no_url(self):
+        product = Product.objects.create(name="Water", sku="WAT-V", price=Decimal("15.00"))
+        self.assertIsNone(self._menu_photo(product.pk))
+
+
+@override_settings(STORAGES=IN_MEMORY)
 class DamagedQrTests(APITestCase):
     def test_a_cut_off_qr_image_gets_a_clear_error_not_a_crash(self):
         admin = User.objects.create_user(username="admin_q", password="StrongPass123!", is_staff=True, is_superuser=True)

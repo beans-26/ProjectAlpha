@@ -1,5 +1,6 @@
 """Public (no login) endpoints for the customer ordering website."""
 
+import hashlib
 import json
 
 from rest_framework import status
@@ -24,6 +25,19 @@ MAX_ITEMS_JSON_CHARS = 20_000
 
 def _money(value) -> str:
     return f"{value:.2f}"
+
+
+def _versioned_image_url(image):
+    """Product photo URL with a version taken from the stored file name.
+
+    Upload names are unique per upload, so a new photo gets a new URL and
+    phones or edge caches that remembered an old 404 for the old name are
+    not reused. The file name is hashed, so the raw name is not exposed.
+    """
+    if not image:
+        return None
+    digest = hashlib.sha256(image.name.encode("utf-8")).hexdigest()[:10]
+    return f"{image.url}?v={digest}"
 
 
 def _receipt_url(name):
@@ -64,7 +78,7 @@ class OnlineMenuView(APIView):
                     "category": p.category,
                     "description": p.description,
                     "price": _money(p.price),
-                    "image_url": p.image.url if p.image else None,
+                    "image_url": _versioned_image_url(p.image),
                     "variants": [
                         {"id": v.id, "name": v.name, "price": _money(v.price)}
                         for v in p.variants.all()
